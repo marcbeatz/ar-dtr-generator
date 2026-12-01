@@ -3,9 +3,9 @@ import { inkRatio, isDark, type Rgba } from "../extract";
 import { locateGrid } from "./parse";
 import { fillDays } from "./fill";
 import { nameStyle, signatureLines } from "./signature";
-import { FIGURE_HEIGHT, measureInk, measureRule, type InkStyle } from "./style";
-import { fitBaseline, imageSurface, pageImage, photoSurface, vectorSurface, type Color, type Surface } from "./surface";
-import { TIME_FIELDS, type DayRow, type Period } from "./types";
+import { FIGURE_HEIGHT, inkWidth, measureInk, measureRule, type InkStyle } from "./style";
+import { fitBaseline, fitLook, imageSurface, pageImage, photoSurface, vectorSurface, type Color, type Look, type Surface } from "./surface";
+import { ABSENT_HOURS, TIME_FIELDS, absentDays, type DayRow, type Period } from "./types";
 
 /** Everything here is in located-canvas pixels. */
 type Pen = {
@@ -71,7 +71,7 @@ export async function buildDtrPdf(
     style: measureInk(located.image, sourceTable.cols, sourceTable.rows, recognized, scale),
     scale,
   };
-  calibrateBaseline(pen, sourceTable.cols, sourceTable.rows, recognized);
+  calibrateInk(pen, sourceTable.cols, sourceTable.rows, recognized);
   const source = new Map(recognized.map((day) => [day.day, day]));
   const proposed = new Map(proposal.map((day) => [day.day, day]));
   const finalDays = new Map(days.map((day) => [day.day, day]));
@@ -90,7 +90,7 @@ export async function buildDtrPdf(
         if (!identity) continue;
         const dow = new Date(Date.UTC(period.year, period.month - 1, day)).getUTCDay();
         if (dow !== 0 && dow !== 6) continue;
-        after = { day, label: dow === 0 ? "Sunday" : "Saturday", amIn: "", amOut: "", pmIn: "", pmOut: "", keep: [], wfh: false };
+        after = { day, label: dow === 0 ? "Sunday" : "Saturday", amIn: "", amOut: "", pmIn: "", pmOut: "", keep: [], wfh: false, absent: false };
       }
       const suggested = proposed.get(day);
       if (!before || !after || !suggested) continue;
@@ -132,24 +132,35 @@ export async function buildDtrPdf(
         const x1 = cols[column + 1];
         const next = after[field];
         const prev = before[field];
-        if (next === prev && !before.label) continue;
         const kept = before.keep.includes(field);
-        const untouchedProposal = next === suggested[field] && !prev && kept;
+        if (next === prev && !before.label && !(after.absent && kept)) continue;
+        const untouchedProposal = !after.absent && next === suggested[field] && !prev && kept;
         if (untouchedProposal) continue;
         if (prev || kept) wipe(pen, x0, y0, x1, y1);
         if (next) write(pen, next, x0, y0, x1, y1, false);
       }
       if (!before.label) clearUndertime(pen, cols, y0, y1);
+      if (after.absent && cols.length >= 8) {
+        // A row with undertime fills both cells: hours, then minutes.
+        for (const [start, end, value] of [
+          [5, 6, String(ABSENT_HOURS)],
+          [6, 7, "0"],
+        ] as const) {
+          wipe(pen, cols[start], y0, cols[end], y1);
+          write(pen, value, cols[start], y0, cols[end], y1, false);
+        }
+      }
     }
     const totalTop = rows[dayCount];
     const totalBottom = rows[dayCount + 1] ?? totalTop + (rows[dayCount] - rows[dayCount - 1]);
     if (cols.length >= 8) {
-      for (const [start, end] of [
+      const totals = [String(absentDays(days, period) * ABSENT_HOURS), "0"];
+      for (const [slot, [start, end]] of ([
         [5, 6],
         [6, 7],
-      ] as const) {
+      ] as const).entries()) {
         wipe(pen, cols[start], totalTop, cols[end], totalBottom);
-        write(pen, "0", cols[start], totalTop, cols[end], totalBottom, false);
+        write(pen, totals[slot], cols[start], totalTop, cols[end], totalBottom, false);
       }
     }
     if (identity) writeIdentity(pen, table.cols, table.rows, identity);
@@ -162,7 +173,8 @@ export async function buildDtrPdf(
   return Buffer.from(await pdf.save());
 }
 
-function calibrateBaseline(pen: Pen, tableCols: number[], tableRows: number[], recognized: DayRow[]) {
+/** Lines added figures up with the printed times, then matches their weight, softness and ink. */
+function calibrateInk(pen: Pen, tableCols: number[], tableRows: number[], recognized: DayRow[]) {
   const cols = tableCols.map((value) => value + 0.5);
   const rows = tableRows.map((value) => value + 0.5);
   const samples = recognized
@@ -180,6 +192,20 @@ function calibrateBaseline(pen: Pen, tableCols: number[], tableRows: number[], r
   const shift = fitBaseline(pen.image, samples, pen.style.size * pen.scale);
   const pitch = samples.reduce((sum, sample) => sum + sample.y1 - sample.y0, 0) / samples.length;
   pen.style.baseline += shift / pitch;
+  for (const sample of samples) sample.baseline += shift;
+
+  // The size was read from ink width, which heavier strokes widen; fit the look
+  // and the size together until they agree.
+  const ems = samples.reduce((sum, sample) => sum + inkWidth(sample.text), 0) / samples.length;
+  const measured = pen.style.size;
+  const printedInk = pen.style.ink;
+  for (let round = 0; round < 2; round += 1) {
+    const { look, color } = fitLook(pen.image, samples, pen.style.size * pen.scale, printedInk);
+    pen.style.weight = look.weight;
+    pen.style.blur = look.blur;
+    pen.style.ink = color;
+    if (ems > 0) pen.style.size = (measured * ems) / (ems + 2 * look.weight);
+  }
 }
 
 function writeIdentity(pen: Pen, cols: number[], rows: number[], identity: FormIdentity) {
@@ -267,7 +293,7 @@ function markWorkFromHome(pen: Pen, edge: number, y0: number, y1: number, enable
   while (size > 6 * pen.scale && pen.surface.width(text, size, false) > room) size *= 0.96;
   const width = pen.surface.width(text, size, false);
   const cx = Math.min(edge + pitch * 0.268 + width / 2, stop - width / 2 - 1);
-  pen.surface.text(text, cx, y0 + 0.536 * pitch, size, false, pen.style.ink);
+  pen.surface.text(text, cx, y0 + 0.536 * pitch, size, false, pen.style.ink, printedLook(pen));
 }
 
 function signHead(pen: Pen, cols: number[], rows: number[], name: string) {
@@ -337,5 +363,9 @@ function write(pen: Pen, text: string, x0: number, y0: number, x1: number, y1: n
   let size = pen.style.size * pen.scale;
   const room = x1 - x0 - 4 * pen.scale;
   while (size > 5 * pen.scale && pen.surface.width(text, size, bold) > room) size -= 0.25 * pen.scale;
-  pen.surface.text(text, (x0 + x1) / 2, y0 + pen.style.baseline * (y1 - y0), size, bold, pen.style.ink);
+  pen.surface.text(text, (x0 + x1) / 2, y0 + pen.style.baseline * (y1 - y0), size, bold, pen.style.ink, bold ? { weight: 0, blur: pen.style.blur } : printedLook(pen));
+}
+
+function printedLook(pen: Pen): Look {
+  return { weight: pen.style.weight, blur: pen.style.blur };
 }

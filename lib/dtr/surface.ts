@@ -1,19 +1,47 @@
 import path from "node:path";
 import { createCanvas, GlobalFonts, loadImage, type Canvas, type SKRSContext2D } from "@napi-rs/canvas";
-import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import {
+  LineJoinStyle,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  PDFRef,
+  TextRenderingMode,
+  decodePDFRawStream,
+  popGraphicsState,
+  pushGraphicsState,
+  rgb,
+  setLineJoin,
+  setLineWidth,
+  setStrokingColor,
+  setTextRenderingMode,
+  type PDFFont,
+  type PDFPage,
+} from "pdf-lib";
 import { embedInter } from "../fonts";
 import { inkExtent } from "./style";
 
 /** RGB, 0-1. */
 export type Color = [number, number, number];
 
+/**
+ * How printed text looks beyond its font and size: `weight` thickens (or thins)
+ * every stroke by that many ems on each side; `blur` softens its edges by a
+ * Gaussian of that many located pixels, as a scan or a re-saved JPEG does.
+ */
+export type Look = { weight: number; blur: number };
+
+const PLAIN: Look = { weight: 0, blur: 0 };
+
 /** Drawing in the coordinates of the located page canvas, in its pixels. */
 export interface Surface {
   rect(x0: number, y0: number, x1: number, y1: number, color: Color): void;
   /** Repeats the vertical rule at `x`, sampled from `fromY`, between `y0` and `y1`. */
   rule(x: number, y0: number, y1: number, fromY: number): void;
-  /** Draws `text` centred on `cx`, sitting on `baseline`. */
-  text(text: string, cx: number, baseline: number, size: number, bold: boolean, color: Color): void;
+  /** Draws `text` centred on `cx`, sitting on `baseline`, matching `look` as far as the surface can. */
+  text(text: string, cx: number, baseline: number, size: number, bold: boolean, color: Color, look?: Look): void;
   width(text: string, size: number, bold: boolean): number;
   finish(): Promise<void>;
 }
@@ -37,7 +65,8 @@ const CAP_HEIGHT = 1490 / 2048;
  * in so the ink sits exactly on a pixel-aligned baseline and spans a whole
  * number of pixels for the cap height, giving crisp tops and bottoms.
  */
-function fillHinted(context: SKRSContext2D, text: string, x: number, baseline: number, size: number, bold: boolean) {
+function fillHinted(context: SKRSContext2D, text: string, x: number, baseline: number, size: number, bold: boolean, look: Look = PLAIN) {
+  const { weight, blur } = look;
   const { a, d, e, f } = context.getTransform();
   const px = size * d;
   const extent = inkExtent(text, bold);
@@ -51,24 +80,57 @@ function fillHinted(context: SKRSContext2D, text: string, x: number, baseline: n
   // draw large (where hinting is negligible) and let the downscale antialias.
   const zoom = 8;
   const font = `${px * zoom}px "${bold ? FAMILY_BOLD : FAMILY}"`;
-  const left = Math.floor(deviceX) - 2;
-  const top = deviceBaseline - Math.ceil(px * 1.2);
-  const bottom = deviceBaseline + Math.ceil(px * 0.4);
+  const spread = Math.ceil(Math.abs(weight) * px + blur * 3);
+  const left = Math.floor(deviceX) - 2 - spread;
+  const top = deviceBaseline - Math.ceil(px * 1.2) - spread;
+  const bottom = deviceBaseline + Math.ceil(px * 0.4) + spread;
   context.font = font;
-  const right = Math.ceil(deviceX + context.measureText(text).width / zoom) + 2;
+  const right = Math.ceil(deviceX + context.measureText(text).width / zoom) + 2 + spread;
   const big = createCanvas((right - left) * zoom, (bottom - top) * zoom);
   const pen = big.getContext("2d");
-  pen.font = font;
   pen.fillStyle = context.fillStyle;
-  pen.translate((deviceX - left) * zoom, (deviceBaseline - top) * zoom + (descends ? 0 : extent.bottom * px * stretch * zoom));
-  pen.scale(1, stretch);
+  const place = (target: SKRSContext2D) => {
+    target.font = font;
+    target.translate((deviceX - left) * zoom, (deviceBaseline - top) * zoom + (descends ? 0 : extent.bottom * px * stretch * zoom));
+    target.scale(1, stretch);
+    target.lineWidth = 2 * Math.abs(weight) * px * zoom;
+    target.lineJoin = "round";
+  };
+  place(pen);
   pen.fillText(text, 0, 0);
+  // Stroking the outline grows each stem by half the line on either side;
+  // erasing along it shrinks them the same way.
+  if (weight > 0) {
+    pen.strokeStyle = context.fillStyle;
+    pen.strokeText(text, 0, 0);
+  } else if (weight < 0) {
+    // Skia ignores destination-out on transformed text, so erase through a mask.
+    const mask = createCanvas(big.width, big.height);
+    const eraser = mask.getContext("2d");
+    place(eraser);
+    eraser.strokeStyle = "#000";
+    eraser.strokeText(text, 0, 0);
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.globalCompositeOperation = "destination-out";
+    pen.drawImage(mask, 0, 0);
+  }
 
   context.save();
   context.setTransform(1, 0, 0, 1, 0, 0);
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = "high";
-  context.drawImage(big, left, top, right - left, bottom - top);
+  if (blur > 0) {
+    // Skia blurs a scaled draw in source pixels, so shrink first, then blur 1:1.
+    const small = createCanvas(right - left, bottom - top);
+    const shrink = small.getContext("2d");
+    shrink.imageSmoothingEnabled = true;
+    shrink.imageSmoothingQuality = "high";
+    shrink.drawImage(big, 0, 0, right - left, bottom - top);
+    context.filter = `blur(${blur}px)`;
+    context.drawImage(small, left, top);
+  } else {
+    context.drawImage(big, left, top, right - left, bottom - top);
+  }
   context.restore();
 }
 
@@ -117,6 +179,129 @@ export function fitBaseline(image: { data: Uint8ClampedArray; width: number }, s
     if (error < best.error) best = { shift, error };
   }
   return best.shift;
+}
+
+/**
+ * Ink in a cell relative to its paper, ignoring faint noise: how much there is
+ * (`sum`), how much of it is fully dark (`sharp`, which blur lowers), and the
+ * luminance of its darkest tenth (`core`).
+ */
+function inkStats(data: Uint8ClampedArray, width: number, x0: number, x1: number, y0: number, y1: number, paper: number, ink: number) {
+  const contrast = Math.max(1, paper - ink);
+  let sum = 0;
+  let squares = 0;
+  const dark: number[] = [];
+  for (let y = y0; y < y1; y += 1) {
+    for (let x = x0; x < x1; x += 1) {
+      const index = (y * width + x) * 4;
+      const lum = (data[index] + data[index + 1] + data[index + 2]) / 3;
+      const darker = paper - lum;
+      if (darker <= contrast * 0.06) continue;
+      const share = Math.min(1, darker / contrast);
+      sum += share;
+      squares += share * share;
+      dark.push(lum);
+    }
+  }
+  dark.sort((a, b) => a - b);
+  const tenth = dark.slice(0, Math.max(1, Math.round(dark.length * 0.1)));
+  return { sum, sharp: sum ? squares / sum : 0, core: tenth[Math.floor(tenth.length / 2)] ?? paper };
+}
+
+function paperAt(data: Uint8ClampedArray, width: number, x0: number, x1: number, y0: number, y1: number) {
+  const corners = [
+    [x0, y0],
+    [x1 - 1, y0],
+    [x0, y1 - 1],
+    [x1 - 1, y1 - 1],
+  ].map(([x, y]) => {
+    const index = (y * width + x) * 4;
+    return (data[index] + data[index + 1] + data[index + 2]) / 3;
+  });
+  return corners.sort((a, b) => a - b)[2];
+}
+
+function median(values: number[]) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+/** Finds where an increasing (or, with `falling`, decreasing) function of x crosses `target`. */
+function bisect(low: number, high: number, target: number, at: (x: number) => number, falling = false) {
+  const below = (x: number) => (falling ? at(x) > target : at(x) < target);
+  if (!below(low)) return low;
+  if (below(high)) return high;
+  for (let step = 0; step < 7; step += 1) {
+    const middle = (low + high) / 2;
+    if (below(middle)) low = middle;
+    else high = middle;
+  }
+  return (low + high) / 2;
+}
+
+/**
+ * How Inter Regular drawn here has to look to pass for the printed samples: the
+ * stroke weight that carries as much ink, the blur that softens its edges as
+ * much, and the ink colour its strokes would have before that blur lightened
+ * them. Each is fitted per printed time and the median kept, so one smudged or
+ * misread cell cannot skew it.
+ */
+export function fitLook(image: { data: Uint8ClampedArray; width: number }, samples: Sample[], size: number, measured: Color) {
+  registerFonts();
+  const ink = ((measured[0] + measured[1] + measured[2]) / 3) * 255;
+  const cells = samples
+    .map((sample) => {
+      const left = Math.ceil(sample.x0) + 3;
+      const right = Math.floor(sample.x1) - 3;
+      const top = Math.ceil(sample.y0) + 3;
+      const bottom = Math.floor(sample.y1) - 3;
+      if (right <= left || bottom <= top) return null;
+      const paper = paperAt(image.data, image.width, left, right, top, bottom);
+      return { sample, left, right, top, bottom, paper, printed: inkStats(image.data, image.width, left, right, top, bottom, paper, ink) };
+    })
+    .filter((cell) => cell != null && cell.printed.sum > 0)
+    .slice(0, 8) as {
+    sample: Sample;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+    paper: number;
+    printed: ReturnType<typeof inkStats>;
+  }[];
+  const plain = { look: { ...PLAIN }, color: measured };
+  if (!cells.length) return plain;
+
+  const drawn = (cell: (typeof cells)[number], look: Look, depth: number) => {
+    const trial = createCanvas(cell.right - cell.left, cell.bottom - cell.top);
+    const context = trial.getContext("2d");
+    context.fillStyle = "#fff";
+    context.fillRect(0, 0, trial.width, trial.height);
+    context.fillStyle = css(deepen(measured, depth));
+    context.font = `${size}px "${FAMILY}"`;
+    const width = context.measureText(cell.sample.text).width;
+    const x = (cell.sample.x0 + cell.sample.x1) / 2 - width / 2 - cell.left;
+    fillHinted(context, cell.sample.text, x, cell.sample.baseline - cell.top, size, false, look);
+    return inkStats(context.getImageData(0, 0, trial.width, trial.height).data, trial.width, 0, trial.width, 0, trial.height, 255, ink);
+  };
+
+  const look: Look = { ...PLAIN };
+  let depth = 0;
+  for (let round = 0; round < 3; round += 1) {
+    look.weight = median(cells.map((cell) => bisect(-0.03, 0.08, cell.printed.sum, (weight) => drawn(cell, { ...look, weight }, depth).sum)));
+    look.blur = median(cells.map((cell) => bisect(0, 3, cell.printed.sharp, (blur) => drawn(cell, { ...look, blur }, depth).sharp, true)));
+    // Blur lightens the darkest strokes, so the true ink is darker than the
+    // darkest printed pixels: deepen it until the blurred cores agree.
+    depth = median(cells.map((cell) => bisect(0, 0.6, cell.printed.core, (value) => drawn(cell, look, value).core, true)));
+  }
+  if (Math.abs(look.weight) < 0.002) look.weight = 0;
+  if (look.blur < 0.1) look.blur = 0;
+  return { look, color: deepen(measured, depth) };
+}
+
+/** Moves `color` toward black by `depth` of the way. */
+function deepen(color: Color, depth: number): Color {
+  return color.map((channel) => channel * (1 - depth)) as Color;
 }
 
 function css([r, g, b]: Color) {
@@ -170,10 +355,10 @@ class RasterSurface implements Surface {
     return this.context.measureText(text).width;
   }
 
-  text(text: string, cx: number, baseline: number, size: number, bold: boolean, color: Color) {
+  text(text: string, cx: number, baseline: number, size: number, bold: boolean, color: Color, look: Look = PLAIN) {
     this.font(size, bold);
     this.context.fillStyle = css(color);
-    fillHinted(this.context, text, cx - this.context.measureText(text).width / 2, baseline, size, bold);
+    fillHinted(this.context, text, cx - this.context.measureText(text).width / 2, baseline, size, bold, look);
   }
 
   finish() {
@@ -220,8 +405,20 @@ class VectorSurface implements Surface {
     return (bold ? this.bold : this.regular).widthOfTextAtSize(text, size / this.scale) * this.scale;
   }
 
-  text(text: string, cx: number, baseline: number, size: number, bold: boolean, color: Color) {
+  text(text: string, cx: number, baseline: number, size: number, bold: boolean, color: Color, look: Look = PLAIN) {
     const width = this.width(text, size, bold);
+    // PDF text can be stroked as well as filled, which thickens it; it cannot be
+    // thinned, and vector text has no blur to match.
+    const stroke = look.weight > 0 ? 2 * look.weight * (size / this.scale) : 0;
+    if (stroke) {
+      this.page.pushOperators(
+        pushGraphicsState(),
+        setTextRenderingMode(TextRenderingMode.FillAndOutline),
+        setLineWidth(stroke),
+        setLineJoin(LineJoinStyle.Round),
+        setStrokingColor(rgb(...color)),
+      );
+    }
     this.page.drawText(text, {
       x: this.x(cx - width / 2),
       y: this.y(baseline),
@@ -229,6 +426,7 @@ class VectorSurface implements Surface {
       font: bold ? this.bold : this.regular,
       color: rgb(...color),
     });
+    if (stroke) this.page.pushOperators(popGraphicsState());
   }
 
   async finish() {}

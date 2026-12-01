@@ -139,7 +139,16 @@ function pickName(text: string) {
   const window = lines.slice(title >= 0 ? title + 1 : 0, title >= 0 ? title + 7 : 6);
   const skip = /civil service|form no|daily time|^\(?name\)?$|for the month|office hours|arrival|departure|regular day|saturday|undertime|am\b|pm\b/i;
   const candidates = window.filter((line) => !skip.test(line) && /[A-Za-z]{3,}/.test(line) && line.length > 4);
-  return candidates.find((line) => line.includes(",")) ?? candidates.sort((a, b) => b.length - a.length)[0] ?? "";
+  const name = candidates.find((line) => line.includes(",")) ?? candidates.sort((a, b) => b.length - a.length)[0] ?? "";
+  return fixLookalikes(name);
+}
+
+/**
+ * OCR reads a printed O as Q when the tail of the O touches noise. In names a Q
+ * is almost always followed by U (Quezon, Esquivel), so any other Q is an O.
+ */
+function fixLookalikes(name: string) {
+  return name.replace(/Q(?![Uu])/g, "O").replace(/q(?![Uu])/g, "o");
 }
 
 async function readHeader(canvas: Canvas, table: TableGeometry) {

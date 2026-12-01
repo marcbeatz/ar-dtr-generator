@@ -11,6 +11,8 @@ export type DayRow = {
   keep: TimeField[];
   /** Work-from-home mark printed to the right of this day. */
   wfh: boolean;
+  /** Absent: no times, eight hours of undertime. */
+  absent: boolean;
 };
 
 export type Period = {
@@ -31,5 +33,12 @@ export type CustomRow = {
 export const TIME_FIELDS: TimeField[] = ["amIn", "amOut", "pmIn", "pmOut"];
 
 export function emptyDay(day: number): DayRow {
-  return { day, label: "", amIn: "", amOut: "", pmIn: "", pmOut: "", keep: [], wfh: false };
+  return { day, label: "", amIn: "", amOut: "", pmIn: "", pmOut: "", keep: [], wfh: false, absent: false };
+}
+
+export const ABSENT_HOURS = 8;
+
+/** Days in the period marked absent, counting only open (unlabeled) rows. */
+export function absentDays(days: DayRow[], period: Period): number {
+  return days.filter((day) => day.absent && !day.label && day.day >= period.startDay && day.day <= period.endDay).length;
 }

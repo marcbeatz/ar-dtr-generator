@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CustomRowsForm } from "./CustomRowsForm";
 import { DateRangeField, type DateRange } from "./DateRangeField";
 import { applyRows, fillDays } from "@/lib/dtr/fill";
-import { TIME_FIELDS, type CustomRow, type DayRow, type Period, type TimeField } from "@/lib/dtr/types";
+import { ABSENT_HOURS, TIME_FIELDS, absentDays, type CustomRow, type DayRow, type Period, type TimeField } from "@/lib/dtr/types";
 import { downloadIssues } from "@/lib/dtr/validate";
 import { daysInMonth, periodFromParts } from "@/lib/period";
 
@@ -18,6 +18,7 @@ type Payload = {
 
 const DEFAULT_HEAD_OFFICER = "SIMON, AHMED GENESIS F.";
 const HEAD_OFFICER_KEY = "dtr.headOfficer";
+const BLANK_TIMES: Record<TimeField, string> = { amIn: "", amOut: "", pmIn: "", pmOut: "" };
 const TIME_LABELS: Record<TimeField, string> = {
   amIn: "A.M. arrival",
   amOut: "A.M. departure",
@@ -89,18 +90,37 @@ export function DtrStudio() {
       return;
     }
     const period = periodFromParts(next.month, next.year, next.startDay, next.endDay);
-    const base = keepWfh(fillDays(data.recognized, period));
+    const base = keepMarks(fillDays(data.recognized, period));
     setData({ ...data, period, days: applyRows(base, base, period, [], data.rows) });
   }
 
   function updateRows(rows: CustomRow[]) {
-    const base = keepWfh(fillDays(data.recognized, data.period));
+    const base = keepMarks(fillDays(data.recognized, data.period));
     setData({ ...data, rows, days: applyRows(data.days, base, data.period, data.rows, rows) });
   }
 
-  function keepWfh(next: DayRow[]) {
-    const current = new Map(data.days.map((day) => [day.day, day.wfh]));
-    return next.map((day) => (current.has(day.day) ? { ...day, wfh: current.get(day.day)! } : day));
+  /** Carries the WFH and absent marks over to freshly filled days. */
+  function keepMarks(next: DayRow[]) {
+    const current = new Map(data.days.map((day) => [day.day, day]));
+    return next.map((day) => {
+      const previous = current.get(day.day);
+      if (!previous) return day;
+      const absent = previous.absent && !day.label;
+      return absent ? { ...day, ...BLANK_TIMES, wfh: previous.wfh, absent } : { ...day, wfh: previous.wfh, absent: false };
+    });
+  }
+
+  function updateAbsent(day: number, absent: boolean) {
+    const filled = fillDays(data.recognized, data.period).find((row) => row.day === day);
+    setData({
+      ...data,
+      days: data.days.map((row) => {
+        if (row.day !== day) return row;
+        if (absent) return { ...row, ...BLANK_TIMES, absent };
+        const times = filled && !filled.label ? Object.fromEntries(TIME_FIELDS.map((field) => [field, filled[field]])) : {};
+        return { ...row, ...times, absent };
+      }),
+    });
   }
 
   function updateDay(day: number, field: TimeField | "label", value: string) {
@@ -110,6 +130,7 @@ export function DtrStudio() {
     });
   }
 
+  const undertimeHours = absentDays(data.days, data.period) * ABSENT_HOURS;
   const recognized = useMemo(() => new Map(data.recognized.map((day) => [day.day, day])), [data.recognized]);
   const imported = data.recognized.some((day) => day.label || day.keep.length || TIME_FIELDS.some((field) => day[field]));
 
@@ -209,7 +230,7 @@ export function DtrStudio() {
 
         <div className="section">
           <h2>Daily times</h2>
-          <p className="note">Arrivals fall between 6:00 and 8:00 a.m., and each weekday covers at least eight hours. You can edit any open cell. WFH is optional and prints beside that day on both copies. An upload turns it on for the days already marked.</p>
+          <p className="note">Arrivals fall between 6:00 and 8:00 a.m., and each weekday covers at least eight hours. You can edit any open cell. WFH is optional and prints beside that day on both copies. Marking a day absent clears its times and counts eight hours of undertime. An upload turns it on for the days already marked.</p>
           <div className="grid-wrap">
             <table className="times">
               <thead>
@@ -219,6 +240,8 @@ export function DtrStudio() {
                   <th>A.M. departure</th>
                   <th>P.M. arrival</th>
                   <th>P.M. departure</th>
+                  <th>Absent</th>
+                  <th>Undertime (hrs)</th>
                   <th>WFH</th>
                 </tr>
               </thead>
@@ -243,14 +266,26 @@ export function DtrStudio() {
                             <input
                               aria-label={`Day ${day.day} ${field}`}
                               value={day[field]}
-                              disabled={outside || original?.keep.includes(field)}
-                              placeholder={original?.keep.includes(field) ? "as printed" : ""}
+                              disabled={outside || day.absent || original?.keep.includes(field)}
+                              placeholder={day.absent ? "absent" : original?.keep.includes(field) ? "as printed" : ""}
                               onChange={(event) => updateDay(day.day, field, event.target.value)}
                             />
                           </td>
                         ))
                       )}
-                      <td className="wfh-cell" data-label="Work from home">
+                      <td className="check-cell" data-label="Absent">
+                        <input
+                          type="checkbox"
+                          aria-label={`Day ${day.day} absent`}
+                          checked={day.absent}
+                          disabled={outside || Boolean(day.label)}
+                          onChange={(event) => updateAbsent(day.day, event.target.checked)}
+                        />
+                      </td>
+                      <td className="undertime-cell" data-label="Undertime (hrs)">
+                        {day.absent && !day.label && !outside ? ABSENT_HOURS : ""}
+                      </td>
+                      <td className="check-cell" data-label="Work from home">
                         <input
                           type="checkbox"
                           aria-label={`Day ${day.day} work from home`}
@@ -267,6 +302,13 @@ export function DtrStudio() {
                   );
                 })}
               </tbody>
+              <tfoot>
+                <tr className="total-row">
+                  <td colSpan={6}>Total undertime</td>
+                  <td className="undertime-cell" data-label="Total undertime (hrs)">{undertimeHours}</td>
+                  <td />
+                </tr>
+              </tfoot>
             </table>
           </div>
         </div>

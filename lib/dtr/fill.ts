@@ -8,6 +8,8 @@ const FALLBACK: Record<TimeField, string> = {
 };
 
 const EIGHT_HOURS = 8 * 60;
+/** The earliest P.M. departure a generated day gets: 4:00 p.m. */
+const EARLIEST_DEPARTURE = 16 * 60;
 
 export function toMinutes(value: string): number | null {
   const match = value.trim().match(/^(\d{1,2}):(\d{2})$/);
@@ -122,7 +124,8 @@ function departureMinutes(row: DayRow, rand: () => number): number {
   const midday = minutesFromMidnight(row.amOut, "am") ?? 12 * 60;
   const afternoon = minutesFromMidnight(row.pmIn, "pm") ?? 13 * 60;
   const morning = Math.max(0, midday - start);
-  const earliest = afternoon + Math.max(0, EIGHT_HOURS - morning);
+  // Eight hours in all, and never before 4:00 p.m.
+  const earliest = Math.max(afternoon + Math.max(0, EIGHT_HOURS - morning), EARLIEST_DEPARTURE);
   const extra = Math.floor(rand() * 61);
   return Math.max(earliest, Math.min(earliest + extra, 20 * 60));
 }

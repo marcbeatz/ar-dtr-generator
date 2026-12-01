@@ -10,7 +10,7 @@ export const FIGURE_HEIGHT = 1490 / 2048;
 let inter: ReturnType<typeof fontkit.create> | null = null;
 
 /** Width of the inked part of `text` in Inter Regular, in ems. */
-function inkWidth(text: string) {
+export function inkWidth(text: string) {
   inter ??= fontkit.create(readFileSync(path.join(process.cwd(), "assets/fonts/Inter-Regular.ttf")));
   const run = inter.layout(text);
   let pen = 0;
@@ -58,6 +58,10 @@ export type InkStyle = {
   line: number;
   /** Thickness of the row rules, in points. */
   rowLine: number;
+  /** Extra stroke on each side of Inter Regular to match the printed times, in ems. */
+  weight: number;
+  /** Softness of the printed times' edges, as a Gaussian blur in located pixels. */
+  blur: number;
 };
 
 const DEFAULT: InkStyle = {
@@ -67,6 +71,8 @@ const DEFAULT: InkStyle = {
   baseline: 0.72,
   line: 1.2,
   rowLine: 1,
+  weight: 0,
+  blur: 0,
 };
 
 function median(values: number[]) {
@@ -192,5 +198,7 @@ export function measureInk(image: Rgba, cols: number[], rows: number[], recogniz
     baseline: baseline ?? DEFAULT.baseline,
     line: line ? line / pxPerPt : DEFAULT.line,
     rowLine: rowLine ? rowLine / pxPerPt : DEFAULT.rowLine,
+    weight: DEFAULT.weight,
+    blur: DEFAULT.blur,
   };
 }
