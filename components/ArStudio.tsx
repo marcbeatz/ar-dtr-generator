@@ -1,8 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Uploader } from "./Uploader";
-import { formatNotes, type Notes } from "@/lib/ar/format";
+import { formatNotes, mergeCommits, type Notes } from "@/lib/ar/format";
+
+const PROJECT_KEY = "ar:commit-project";
 
 type Source = {
   name: string;
@@ -67,6 +69,11 @@ export function ArStudio() {
     setSource({ ...source, [field]: value });
   }
 
+  function applyCommits(commits: string, project: string, mode: "replace" | "add") {
+    if (!source) return;
+    setField("notes", mergeCommits(source.notes, commits, project, mode));
+  }
+
   function addShot(key: string, file: File) {
     const shot = { id: `${key}-${file.name}-${crypto.randomUUID()}`, url: URL.createObjectURL(file), file };
     setShots((current) => ({ ...current, [key]: [...(current[key] ?? []), shot] }));
@@ -114,7 +121,7 @@ export function ArStudio() {
   return (
     <main>
       <h1 className="page-title">Accomplishment Report</h1>
-      <p className="note">The name comes from the NAME cell above the accomplishment list. Paste notes as a heading, then lines. Indent a line to make it a sub-bullet.</p>
+      <p className="note">The name comes from the NAME cell above the accomplishment list. Paste your commits from Notes and they become bullets, or edit the list directly: a heading, then lines, indented lines for sub-bullets.</p>
       <Uploader label="Upload an accomplishment report" detail="PDF or photo. The letterhead is kept from this file." accept="application/pdf,image/*" busy={busy} onFile={onFile} />
       {error ? <p className="error">{error}</p> : null}
       {source ? (
@@ -128,6 +135,7 @@ export function ArStudio() {
             <label className="field"><span>Project</span><input value={source.project} onChange={(event) => setField("project", event.target.value)} /></label>
             <label className="field"><span>Bureau</span><input value={source.bureau} onChange={(event) => setField("bureau", event.target.value)} /></label>
           </div>
+          <CommitPaste onUse={applyCommits} />
           <div className="work" style={{ marginTop: 18 }}>
             <label className="field">
               <span>Accomplishments</span>
@@ -148,6 +156,47 @@ export function ArStudio() {
         </section>
       ) : null}
     </main>
+  );
+}
+
+function CommitPaste({ onUse }: { onUse: (commits: string, project: string, mode: "replace" | "add") => void }) {
+  const [project, setProject] = useState("");
+  const [commits, setCommits] = useState("");
+
+  useEffect(() => {
+    setProject(window.localStorage.getItem(PROJECT_KEY) ?? "");
+  }, []);
+
+  function use(mode: "replace" | "add") {
+    window.localStorage.setItem(PROJECT_KEY, project.trim());
+    onUse(commits, project, mode);
+    setCommits("");
+  }
+
+  const empty = !commits.trim();
+  const label = project.trim() || "project";
+  return (
+    <div style={{ marginTop: 18 }}>
+      <div className="row">
+        <label className="field">
+          <span>Project heading</span>
+          <input value={project} placeholder="eFPS" onChange={(event) => setProject(event.target.value)} />
+        </label>
+      </div>
+      <label className="field" style={{ marginTop: 12 }}>
+        <span>Paste commits from Notes</span>
+        <textarea
+          value={commits}
+          placeholder={"Require the quarter and third-party provider details.\n\nFilers must select a quarter before they can continue.\nName, TIN, and email are required when a resident third-party service provider is selected."}
+          onChange={(event) => setCommits(event.target.value)}
+        />
+      </label>
+      <div className="actions">
+        <button className="primary" type="button" disabled={empty} onClick={() => use("replace")}>Replace {label} bullets</button>
+        <button className="ghost" type="button" disabled={empty} onClick={() => use("add")}>Add to {label}</button>
+        <span className="note">Subjects become bullets, body lines sub-bullets. The intro and other sections like MEETINGS stay.</span>
+      </div>
+    </div>
   );
 }
 
