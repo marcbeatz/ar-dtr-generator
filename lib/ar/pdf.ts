@@ -1,7 +1,7 @@
-import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { embedSerif } from "../fonts";
-import { readLetterhead } from "./letterhead";
-import type { Section } from "./format";
+import type { Letterhead } from "./letterhead";
+import { loadTemplate } from "./template";
 import { plain } from "./text";
 
 export type ArPdfInput = {
@@ -11,9 +11,11 @@ export type ArPdfInput = {
   bureau: string;
   period: string;
   intro: string;
-  sections: (Omit<Section, "bullets"> & {
+  sections: {
+    heading: string;
+    images: Buffer[];
     bullets: { text: string; children: string[]; images: Buffer[] }[];
-  })[];
+  }[];
   submittedName: string;
   submittedTitle: string;
   approvedName: string;
@@ -22,13 +24,13 @@ export type ArPdfInput = {
 
 type Block =
   | { kind: "intro" | "heading" | "parent" | "child"; text: string; height: number }
-  | { kind: "image"; bytes: Buffer; height: number; width: number };
+  | { kind: "image"; image: PDFImage; height: number; width: number };
 
 const BLUE = rgb(0.12, 0.27, 0.55);
 const INK = rgb(0.08, 0.08, 0.08);
 
-export async function buildArPdf(bytes: Buffer, mime: string, input: ArPdfInput) {
-  const frame = await readLetterhead(bytes, mime);
+export async function buildArPdf(input: ArPdfInput, letterhead?: Letterhead) {
+  const frame = letterhead ?? (await loadTemplate());
   const pdf = await PDFDocument.create();
   const regular = await embedSerif(pdf);
   const bold = await embedSerif(pdf, true);
@@ -120,24 +122,22 @@ async function measure(pdf: PDFDocument, input: ArPdfInput, regular: PDFFont, bo
     blocks.push({ kind, text, height: lines.length * (size + 3) + extra });
   };
   if (plain(input.intro)) pushText("intro", plain(input.intro), bold, 11, width, 8);
+  // Each image is embedded once here and drawn from the block, so the PDF
+  // carries one copy of it.
+  const pushImage = async (bytes: Buffer) => {
+    const image = bytes[0] === 0xff ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
+    const scale = Math.min((width - 16) / image.width, 150 / image.height, 1);
+    blocks.push({ kind: "image", image, width: image.width * scale, height: image.height * scale + 8 });
+  };
   for (const section of input.sections) {
     if (plain(section.heading)) pushText("heading", plain(section.heading), bold, 11, width, 8);
+    for (const image of section.images) await pushImage(image);
     for (const bullet of section.bullets) {
       if (plain(bullet.text)) pushText("parent", plain(bullet.text), regular, 10.5, width - 16, 4);
       for (const child of bullet.children) {
         if (plain(child)) pushText("child", plain(child), regular, 10.5, width - 34, 2);
       }
-      for (const image of bullet.images) {
-        const embedded = image[0] === 0xff ? await pdf.embedJpg(image) : await pdf.embedPng(image);
-        const maxWidth = width - 16;
-        const scale = Math.min(maxWidth / embedded.width, 150 / embedded.height, 1);
-        blocks.push({
-          kind: "image",
-          bytes: image,
-          width: embedded.width * scale,
-          height: embedded.height * scale + 8,
-        });
-      }
+      for (const image of bullet.images) await pushImage(image);
     }
   }
   return blocks;
@@ -184,7 +184,7 @@ async function drawBlock(
   width: number,
   cursor: number,
 ) {
-  if (block.kind === "image") return drawImage(page, pdf, block, x, cursor);
+  if (block.kind === "image") return drawImage(page, block, x, cursor);
   const font = block.kind === "parent" || block.kind === "child" ? regular : bold;
   const size = block.kind === "heading" || block.kind === "intro" ? 11 : 10.5;
   const indent = block.kind === "parent" ? 14 : block.kind === "child" ? 32 : 0;
@@ -204,15 +204,8 @@ async function drawBlock(
   return cursor + extra;
 }
 
-async function drawImage(
-  page: PDFPage,
-  pdf: PDFDocument,
-  block: Extract<Block, { kind: "image" }>,
-  x: number,
-  cursor: number,
-) {
-  const embedded = block.bytes[0] === 0xff ? await pdf.embedJpg(block.bytes) : await pdf.embedPng(block.bytes);
-  page.drawImage(embedded, { x: x + 14, y: 792 - cursor - (block.height - 8), width: block.width, height: block.height - 8 });
+function drawImage(page: PDFPage, block: Extract<Block, { kind: "image" }>, x: number, cursor: number) {
+  page.drawImage(block.image, { x: x + 14, y: 792 - cursor - (block.height - 8), width: block.width, height: block.height - 8 });
   return cursor + block.height;
 }
 
