@@ -2,6 +2,7 @@ import { PDFDocument, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { embedSerif } from "../fonts";
 import { readLetterhead } from "./letterhead";
 import type { Section } from "./format";
+import { plain } from "./text";
 
 export type ArPdfInput = {
   name: string;
@@ -25,17 +26,6 @@ type Block =
 
 const BLUE = rgb(0.12, 0.27, 0.55);
 const INK = rgb(0.08, 0.08, 0.08);
-
-function plain(text: string) {
-  return text
-    .replace(/[●○•◦]/g, "")
-    .replace(/[‘’]/g, "'")
-    .replace(/[“”]/g, '"')
-    .replace(/[–—]/g, "-")
-    .replace(/[^\x00-\xFF]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 export async function buildArPdf(bytes: Buffer, mime: string, input: ArPdfInput) {
   const frame = await readLetterhead(bytes, mime);
