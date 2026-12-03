@@ -2,6 +2,7 @@
 
 import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from "react";
 import { Extension, type Editor as TiptapEditor, type JSONContent } from "@tiptap/core";
+import { NodeSelection } from "@tiptap/pm/state";
 import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Image from "@tiptap/extension-image";
@@ -55,6 +56,15 @@ const Screenshot = Image.extend({
     };
   },
 }).configure({ inline: false, allowBase64: false, HTMLAttributes: { alt: "Screenshot" } });
+
+// Images go after what is selected, never in place of it: after a selected
+// image, or after the line the cursor is on, so text is never split or lost.
+function insertionPoint(editor: TiptapEditor, dropped?: number) {
+  const { selection, doc } = editor.state;
+  if (dropped === undefined && selection instanceof NodeSelection) return selection.to;
+  const $at = dropped === undefined ? selection.$to : doc.resolve(dropped);
+  return $at.parent.isTextblock && $at.depth > 0 ? $at.after($at.depth) : $at.pos;
+}
 
 function imageSources(doc: JSONContent) {
   const sources = new Map<string, string>();
@@ -165,10 +175,7 @@ export function Editor({ ref, initial, onChange }: Props) {
         const id = crypto.randomUUID();
         await saveImage(id, blob);
         const node = { type: "image", attrs: { id, src: URL.createObjectURL(blob) } };
-        const chain = editor.chain().focus();
-        if (at !== undefined) chain.insertContentAt(at, node);
-        else chain.insertContent(node);
-        chain.run();
+        editor.chain().focus().insertContentAt(insertionPoint(editor, at), node).run();
         at = undefined;
       } catch {
         rejected.push(file.name);
@@ -204,7 +211,18 @@ export function Editor({ ref, initial, onChange }: Props) {
 
   return (
     <div className="editor">
-      <div className="toolbar" role="toolbar" aria-label="Formatting" ref={toolbar} onKeyDown={onToolbarKey}>
+      <div
+        className="toolbar"
+        role="toolbar"
+        aria-label="Formatting"
+        ref={toolbar}
+        onKeyDown={onToolbarKey}
+        // A mouse click on a tool keeps focus and the selection in the text, so
+        // typing straight after it never lands on the button.
+        onMouseDown={(event) => {
+          if ((event.target as HTMLElement).closest("button")) event.preventDefault();
+        }}
+      >
         <button type="button" aria-label="Section heading" title={`Section heading (${MOD}${ALT}2)`} aria-pressed={state?.heading ?? false} onClick={() => run((chain) => chain.toggleHeading({ level: 2 }))}>
           H
         </button>

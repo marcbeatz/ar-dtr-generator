@@ -340,3 +340,50 @@ h1.page-title { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-w
 .commit-dialog::backdrop { background: rgba(29, 26, 22, 0.45); }
 .commit-dialog h2 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 1.4rem; margin: 0 0 4px; }
 .commit-dialog textarea { min-height: 220px; }
+
+/* AR page */
+.ar-page .panel { margin-top: 0; margin-bottom: 14px; }
+.details-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.details-head h2 { margin: 0; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.details-summary { margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.details-head .ghost { margin-left: auto; }
+.details .note { margin: 12px 0; }
+.details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; }
+.details-wide { grid-column: 1 / -1; }
+.details .field input:focus, .ar-period input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+.ar-period .period-range { margin-top: 0; max-width: 360px; }
+.savebar { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(29, 26, 22, 0.06); }
+.style-choice { display: flex; gap: 6px 18px; align-items: center; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
+.style-choice legend { float: left; margin-right: 6px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.style-choice label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
+.style-choice label.is-disabled { color: #a99f91; cursor: not-allowed; }
+.badge { display: inline-block; margin-left: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--muted); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.savebar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.save-state { color: var(--muted); font-size: 0.85rem; min-width: 4.5em; }
+.savebar-note { margin: 8px 0 0; text-align: right; }
+.more { position: relative; }
+.more summary { list-style: none; cursor: pointer; padding: 10px 12px; border: 1px solid var(--line); }
+.more summary::-webkit-details-marker { display: none; }
+.more summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.more-menu { position: absolute; right: 0; bottom: calc(100% + 6px); background: var(--card); border: 1px solid var(--line); padding: 6px; box-shadow: 0 8px 24px rgba(29, 26, 22, 0.12); }
+.more-menu button { white-space: nowrap; }
+.error-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 10px; }
+.error-row .error { margin: 0; }
+.primary:focus-visible, .ghost:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.preview-pane { margin-top: 4px; }
+.preview-bar { position: sticky; top: 0; z-index: 6; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 0; background: var(--paper); }
+.preview-bar h2 { flex: 1; margin: 0; font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 1.4rem; }
+.preview-bar h2:focus { outline: none; }
+.preview-count { color: var(--muted); font-family: "Avenir Next", "Segoe UI", sans-serif; font-size: 0.9rem; }
+.stale { margin: 0 0 12px; padding: 10px 14px; background: var(--gold); border: 1px solid #e8d49a; }
+.preview-warnings { margin: 0 0 12px; padding: 10px 14px 10px 32px; background: var(--card); border: 1px solid var(--line); color: var(--ink); line-height: 1.45; }
+.preview-pages { display: grid; gap: 18px; max-width: 820px; margin: 0 auto; }
+.preview-pages canvas { width: 100%; height: auto; background: white; box-shadow: 0 2px 14px rgba(29, 26, 22, 0.18); }
+@media (max-width: 640px) {
+  /* Too tall to float over the editor on a phone; it sits after it instead. */
+  .savebar { position: static; flex-direction: column; align-items: stretch; box-shadow: none; }
+  .savebar-actions { justify-content: space-between; }
+  .savebar-actions .primary { flex: 1 1 100%; min-height: 44px; }
+  .savebar-note { text-align: left; }
+  .toolbar button { min-height: 44px; }
+}

@@ -171,45 +171,6 @@ function pushBody(lines: string[], body: string[]) {
   }
 }
 
-function sameHeading(a: string, b: string) {
-  return clean(a).toLowerCase() === clean(b).toLowerCase();
-}
-
-function withMarkers(notes: Notes): string {
-  const parts: string[] = [];
-  if (notes.intro) parts.push(notes.intro);
-  for (const section of notes.sections) {
-    const lines: string[] = [];
-    if (section.heading) lines.push(`# ${section.heading}`);
-    for (const bullet of section.bullets) {
-      lines.push(`- ${bullet.text}`);
-      for (const child of bullet.children) lines.push(`  - ${child}`);
-    }
-    if (lines.length) parts.push(lines.join("\n"));
-  }
-  return parts.join("\n\n");
-}
-
-// Puts pasted commits into the section headed by the project, keeping the intro
-// and every other section (such as MEETINGS) as they are. "replace" swaps that
-// section's bullets; "add" appends to them. Without a matching section, the new
-// one goes before MEETINGS, or at the end.
-export function mergeCommits(notes: string, commits: string, heading: string, mode: "replace" | "add"): string {
-  const incoming = formatNotes(commitsToNotes(commits, heading)).sections[0];
-  if (!incoming?.bullets.length) return notes;
-  const current = formatNotes(notes);
-  const sections = [...current.sections];
-  const match = sections.findIndex((section) => sameHeading(section.heading, incoming.heading));
-  if (match >= 0) {
-    const kept = mode === "add" ? sections[match].bullets : [];
-    sections[match] = { heading: sections[match].heading, bullets: [...kept, ...incoming.bullets] };
-  } else {
-    const meetings = sections.findIndex((section) => /^meetings?$/i.test(section.heading));
-    sections.splice(meetings >= 0 ? meetings : sections.length, 0, incoming);
-  }
-  return withMarkers({ intro: current.intro, sections });
-}
-
 export function toNotes(intro: string, sections: Section[]): string {
   const parts: string[] = [];
   if (intro.trim()) parts.push(clean(intro));
