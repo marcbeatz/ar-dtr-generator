@@ -6,7 +6,7 @@ import { DateRangeField, type DateRange } from "./DateRangeField";
 import { applyRows, fillDays } from "@/lib/dtr/fill";
 import { ABSENT_HOURS, TIME_FIELDS, absentDays, type CustomRow, type DayRow, type Period, type TimeField } from "@/lib/dtr/types";
 import { downloadIssues } from "@/lib/dtr/validate";
-import { daysInMonth, periodFromParts } from "@/lib/period";
+import { currentHalfMonth, daysInMonth, periodFromParts } from "@/lib/period";
 
 type Payload = {
   name: string;
@@ -26,20 +26,12 @@ const TIME_LABELS: Record<TimeField, string> = {
   pmOut: "P.M. departure",
 };
 
-function startingPeriod(): Period {
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const year = now.getFullYear();
-  if (now.getDate() <= 15) return periodFromParts(month, year, 1, 15);
-  return periodFromParts(month, year, 16, daysInMonth(year, month));
-}
-
 function blankDraft(period: Period): Payload {
   return { name: "", period, recognized: [], days: fillDays([], period), rows: [] };
 }
 
 export function DtrStudio() {
-  const [data, setData] = useState<Payload>(() => blankDraft(startingPeriod()));
+  const [data, setData] = useState<Payload>(() => blankDraft(currentHalfMonth(new Date())));
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
