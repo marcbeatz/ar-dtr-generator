@@ -86,6 +86,27 @@ export function ArEditorPage() {
     return () => window.clearTimeout(timer);
   }, [doc, period, ready]);
 
+  // Leaving the page (close, reload, switching apps on a phone) saves at once,
+  // so the debounce never costs the last words typed.
+  const latest = useRef<Draft | null>(null);
+  useEffect(() => {
+    if (ready) latest.current = { doc, period };
+  }, [doc, period, ready]);
+  useEffect(() => {
+    const flush = () => {
+      if (latest.current) saveDraft(latest.current);
+    };
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHidden);
+    };
+  }, []);
+
   const draft: Draft = useMemo(() => ({ doc, period }), [doc, period]);
   const current = profile ? fingerprint(profile, draft) : "";
   const empty = useMemo(() => isEmptyReport(docToReport(doc)), [doc]);

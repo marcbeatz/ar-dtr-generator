@@ -24,6 +24,9 @@ export function PreviewPane({ bytes, warnings, stale, busy, onBack, onDownload, 
 
   useEffect(() => {
     let cancelled = false;
+    // Each document gets its own pdf.js worker; destroying the task on cleanup
+    // ends that worker so repeated previews don't pile up in memory.
+    let task: { destroy: () => Promise<void> } | null = null;
     const host = pagesRef.current;
     if (!host) return;
     setFailed(false);
@@ -32,9 +35,12 @@ export function PreviewPane({ bytes, warnings, stale, busy, onBack, onDownload, 
         const pdfjs = await import("pdfjs-dist");
         // Served from public/, copied there by scripts/copy-pdf-worker.mjs.
         pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
+        if (cancelled) return;
         // pdf.js takes ownership of the buffer it is given, so it gets a copy
         // and the original stays intact for the download.
-        const doc = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+        const loading = pdfjs.getDocument({ data: bytes.slice() });
+        task = loading;
+        const doc = await loading.promise;
         if (cancelled) return;
         setPageCount(doc.numPages);
         host.replaceChildren();
@@ -60,6 +66,7 @@ export function PreviewPane({ bytes, warnings, stale, busy, onBack, onDownload, 
     })();
     return () => {
       cancelled = true;
+      void task?.destroy();
     };
   }, [bytes]);
 

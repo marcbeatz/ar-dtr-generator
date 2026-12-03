@@ -10,6 +10,7 @@ import { Placeholder } from "@tiptap/extensions";
 import { mergeSection } from "@/lib/ar/arrange";
 import { docToReport, hydrate, reportToDoc } from "@/lib/ar/document";
 import { ACCEPTED, compressImage, saveImage } from "@/lib/ar/images";
+import { foreignImageCount, pastesAsImages } from "@/lib/ar/paste";
 import type { ReportSection } from "@/lib/ar/report";
 import { CommitDialog } from "./CommitDialog";
 
@@ -44,7 +45,13 @@ const DepthLimit = Extension.create({
   },
 });
 
+// Only screenshots stored by this editor (they carry data-id) are kept. Images
+// pasted from web pages or Google Docs could not be printed, so they are left
+// out at paste time and the user is told, instead of vanishing from the PDF.
 const Screenshot = Image.extend({
+  parseHTML() {
+    return [{ tag: "img[data-id]" }];
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -116,14 +123,20 @@ export function Editor({ ref, initial, onChange }: Props) {
     editorProps: {
       attributes: { class: "editor-body", "aria-label": "Accomplishments", "aria-multiline": "true", role: "textbox" },
       handlePaste: (_view, event) => {
-        const files = imagesFrom(event.clipboardData?.files);
-        if (!files.length) return false;
-        event.preventDefault();
-        void addImages(files);
-        return true;
+        const data = event.clipboardData;
+        const files = imagesFrom(data?.files);
+        const html = data?.getData("text/html") ?? "";
+        if (pastesAsImages({ text: data?.getData("text/plain") ?? "", html, files: files.length })) {
+          event.preventDefault();
+          void addImages(files);
+          return true;
+        }
+        warnForeign(html);
+        return false;
       },
       handleDrop: (view, event, _slice, moved) => {
         const files = imagesFrom(event.dataTransfer?.files);
+        if (!moved && !files.length) warnForeign(event.dataTransfer?.getData("text/html") ?? "");
         if (moved || !files.length) return false;
         event.preventDefault();
         const spot = view.posAtCoords({ left: event.clientX, top: event.clientY });
@@ -157,6 +170,15 @@ export function Editor({ ref, initial, onChange }: Props) {
     const timer = window.setTimeout(() => setProblem(""), 8000);
     return () => window.clearTimeout(timer);
   }, [problem]);
+
+  function warnForeign(html: string) {
+    const count = foreignImageCount(html);
+    if (count) {
+      setProblem(
+        `${count === 1 ? "An image" : `${count} images`} copied from another page can't be kept. Save ${count === 1 ? "it" : "them"} as a file and add with Image.`,
+      );
+    }
+  }
 
   function imagesFrom(list: FileList | null | undefined) {
     return Array.from(list ?? []).filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name));
