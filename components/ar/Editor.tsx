@@ -1,0 +1,255 @@
+"use client";
+
+import { useEffect, useImperativeHandle, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { Extension, type Editor as TiptapEditor, type JSONContent } from "@tiptap/core";
+import { EditorContent, useEditor, useEditorState } from "@tiptap/react";
+import StarterKit from "@tiptap/starter-kit";
+import Image from "@tiptap/extension-image";
+import { Placeholder } from "@tiptap/extensions";
+import { mergeSection } from "@/lib/ar/arrange";
+import { docToReport, hydrate, reportToDoc } from "@/lib/ar/document";
+import { ACCEPTED, compressImage, saveImage } from "@/lib/ar/images";
+import type { ReportSection } from "@/lib/ar/report";
+import { CommitDialog } from "./CommitDialog";
+
+export type EditorHandle = {
+  setDoc: (doc: JSONContent) => void;
+  isEmpty: () => boolean;
+};
+
+type Props = {
+  ref?: Ref<EditorHandle>;
+  initial: JSONContent | null;
+  onChange: (doc: JSONContent) => void;
+};
+
+const MAX_DEPTH = 2;
+
+function listDepth(editor: TiptapEditor) {
+  const { $from } = editor.state.selection;
+  let depth = 0;
+  for (let level = $from.depth; level > 0; level -= 1) {
+    if ($from.node(level).type.name === "listItem") depth += 1;
+  }
+  return depth;
+}
+
+// The PDF draws two bullet levels, so Tab stops nesting at the second.
+const DepthLimit = Extension.create({
+  name: "depthLimit",
+  priority: 1000,
+  addKeyboardShortcuts() {
+    return { Tab: () => listDepth(this.editor) >= MAX_DEPTH };
+  },
+});
+
+const Screenshot = Image.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      id: {
+        default: null,
+        parseHTML: (element) => element.getAttribute("data-id"),
+        renderHTML: (attributes) => (attributes.id ? { "data-id": attributes.id } : {}),
+      },
+    };
+  },
+}).configure({ inline: false, allowBase64: false, HTMLAttributes: { alt: "Screenshot" } });
+
+function imageSources(doc: JSONContent) {
+  const sources = new Map<string, string>();
+  const walk = (node: JSONContent) => {
+    if (node.type === "image" && typeof node.attrs?.id === "string" && typeof node.attrs?.src === "string") {
+      sources.set(node.attrs.id, node.attrs.src);
+    }
+    node.content?.forEach(walk);
+  };
+  walk(doc);
+  return sources;
+}
+
+const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+const MOD = isMac ? "⌘" : "Ctrl+";
+const SHIFT = isMac ? "⇧" : "Shift+";
+const ALT = isMac ? "⌥" : "Alt+";
+
+export function Editor({ ref, initial, onChange }: Props) {
+  const fileInput = useRef<HTMLInputElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const [commitsOpen, setCommitsOpen] = useState(false);
+  const [problem, setProblem] = useState("");
+  const [status, setStatus] = useState("");
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  const editor = useEditor({
+    immediatelyRender: false,
+    extensions: [
+      StarterKit.configure({
+        bold: false,
+        italic: false,
+        strike: false,
+        underline: false,
+        code: false,
+        codeBlock: false,
+        blockquote: false,
+        horizontalRule: false,
+        orderedList: false,
+        link: false,
+        heading: { levels: [2] },
+      }),
+      Screenshot,
+      DepthLimit,
+      Placeholder.configure({ placeholder: "Add a section like eFPS, then list what you did." }),
+    ],
+    content: initial ?? undefined,
+    editorProps: {
+      attributes: { class: "editor-body", "aria-label": "Accomplishments", "aria-multiline": "true", role: "textbox" },
+      handlePaste: (_view, event) => {
+        const files = imagesFrom(event.clipboardData?.files);
+        if (!files.length) return false;
+        event.preventDefault();
+        void addImages(files);
+        return true;
+      },
+      handleDrop: (view, event, _slice, moved) => {
+        const files = imagesFrom(event.dataTransfer?.files);
+        if (moved || !files.length) return false;
+        event.preventDefault();
+        const spot = view.posAtCoords({ left: event.clientX, top: event.clientY });
+        void addImages(files, spot?.pos);
+        return true;
+      },
+    },
+    onUpdate: ({ editor: current }) => onChangeRef.current(current.getJSON()),
+  });
+
+  const state = useEditorState({
+    editor,
+    selector: ({ editor: current }) => ({
+      heading: current?.isActive("heading", { level: 2 }) ?? false,
+      list: current?.isActive("bulletList") ?? false,
+      canIndent: current ? listDepth(current) > 0 && listDepth(current) < MAX_DEPTH && current.can().sinkListItem("listItem") : false,
+      canOutdent: current ? current.can().liftListItem("listItem") : false,
+      canUndo: current?.can().undo() ?? false,
+      canRedo: current?.can().redo() ?? false,
+    }),
+  });
+
+  useImperativeHandle(ref, () => ({
+    setDoc: (doc) => editor?.chain().setContent(doc, { emitUpdate: true }).run(),
+    isEmpty: () => editor?.isEmpty ?? true,
+  }), [editor]);
+
+  // Clears the image error after a while so it does not linger over later work.
+  useEffect(() => {
+    if (!problem) return;
+    const timer = window.setTimeout(() => setProblem(""), 8000);
+    return () => window.clearTimeout(timer);
+  }, [problem]);
+
+  function imagesFrom(list: FileList | null | undefined) {
+    return Array.from(list ?? []).filter((file) => file.type.startsWith("image/") || /\.(heic|heif)$/i.test(file.name));
+  }
+
+  async function addImages(files: File[], position?: number) {
+    if (!editor) return;
+    setProblem("");
+    setStatus(files.length > 1 ? `Adding ${files.length} images…` : "Adding image…");
+    const rejected: string[] = [];
+    let at = position;
+    for (const file of files) {
+      try {
+        if (!ACCEPTED.includes(file.type)) throw new Error("unsupported");
+        const blob = await compressImage(file);
+        const id = crypto.randomUUID();
+        await saveImage(id, blob);
+        const node = { type: "image", attrs: { id, src: URL.createObjectURL(blob) } };
+        const chain = editor.chain().focus();
+        if (at !== undefined) chain.insertContentAt(at, node);
+        else chain.insertContent(node);
+        chain.run();
+        at = undefined;
+      } catch {
+        rejected.push(file.name);
+      }
+    }
+    setStatus("");
+    if (rejected.length) setProblem(`Couldn't add ${rejected.join(", ")}. Use PNG, JPEG or WebP images (iPhone HEIC photos need converting first).`);
+  }
+
+  function insertSection(section: ReportSection, mode: "replace" | "add") {
+    if (!editor) return;
+    const current = editor.getJSON();
+    const sources = imageSources(current);
+    const merged = mergeSection(docToReport(current), section, mode);
+    editor.chain().focus().setContent(hydrate(reportToDoc(merged), (id) => sources.get(id)), { emitUpdate: true }).run();
+  }
+
+  // Arrow keys move between toolbar buttons; Tab leaves the toolbar.
+  function onToolbarKey(event: KeyboardEvent<HTMLDivElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const buttons = Array.from(toolbar.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? []);
+    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const next =
+      event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : (index + (event.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length;
+    buttons[next]?.focus();
+    event.preventDefault();
+  }
+
+  const headings = editor ? docToReport(editor.getJSON()).sections.map((section) => section.heading).filter(Boolean) : [];
+  const run = (action: (chain: ReturnType<TiptapEditor["chain"]>) => ReturnType<TiptapEditor["chain"]>) => {
+    if (editor) action(editor.chain().focus()).run();
+  };
+
+  return (
+    <div className="editor">
+      <div className="toolbar" role="toolbar" aria-label="Formatting" ref={toolbar} onKeyDown={onToolbarKey}>
+        <button type="button" aria-label="Section heading" title={`Section heading (${MOD}${ALT}2)`} aria-pressed={state?.heading ?? false} onClick={() => run((chain) => chain.toggleHeading({ level: 2 }))}>
+          H
+        </button>
+        <button type="button" aria-label="Bullet list" title={`Bullet list (${MOD}${SHIFT}8)`} aria-pressed={state?.list ?? false} onClick={() => run((chain) => chain.toggleBulletList())}>
+          • List
+        </button>
+        <button type="button" aria-label="Indent" title="Indent (Tab)" disabled={!state?.canIndent} onClick={() => run((chain) => chain.sinkListItem("listItem"))}>
+          Indent
+        </button>
+        <button type="button" aria-label="Outdent" title={`Outdent (${SHIFT}Tab)`} disabled={!state?.canOutdent} onClick={() => run((chain) => chain.liftListItem("listItem"))}>
+          Outdent
+        </button>
+        <span className="toolbar-gap" aria-hidden="true" />
+        <button type="button" aria-label="Add images" title="Add images (or paste / drop them)" onClick={() => fileInput.current?.click()}>
+          Image
+        </button>
+        <button type="button" aria-label="Paste commits" title="Paste commits from Notes" onClick={() => setCommitsOpen(true)}>
+          Paste commits
+        </button>
+        <span className="toolbar-gap" aria-hidden="true" />
+        <button type="button" aria-label="Undo" title={`Undo (${MOD}Z)`} disabled={!state?.canUndo} onClick={() => run((chain) => chain.undo())}>
+          Undo
+        </button>
+        <button type="button" aria-label="Redo" title={`Redo (${MOD}${SHIFT}Z)`} disabled={!state?.canRedo} onClick={() => run((chain) => chain.redo())}>
+          Redo
+        </button>
+      </div>
+      <input
+        ref={fileInput}
+        className="visually-hidden"
+        type="file"
+        multiple
+        accept={ACCEPTED.join(",")}
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const files = Array.from(event.target.files ?? []);
+          event.target.value = "";
+          if (files.length) void addImages(files);
+        }}
+      />
+      <p className="editor-status" role="status" aria-live="polite">{status}</p>
+      {problem ? <p className="error editor-problem" role="alert">{problem}</p> : null}
+      <EditorContent editor={editor} />
+      <CommitDialog open={commitsOpen} existingHeadings={headings} onClose={() => setCommitsOpen(false)} onInsert={insertSection} />
+    </div>
+  );
+}

@@ -312,3 +312,31 @@ h1.page-title { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-w
   .times tr.proposed td { background: transparent; }
   .times tr.outside { background: #f7f1e6; }
 }
+
+/* AR editor */
+.visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.editor { background: white; border: 1px solid var(--line); }
+.toolbar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 6px; background: var(--card); border-bottom: 1px solid var(--line); }
+.toolbar button { min-height: 36px; min-width: 36px; padding: 6px 10px; border: 1px solid transparent; background: transparent; font-size: 0.9rem; }
+.toolbar button:hover:not(:disabled) { border-color: var(--line); background: white; }
+.toolbar button[aria-pressed="true"] { border-color: var(--blue); background: var(--gold); }
+.toolbar button:disabled { opacity: 0.4; cursor: not-allowed; }
+.toolbar button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.toolbar-gap { width: 1px; align-self: stretch; margin: 4px 4px; background: var(--line); }
+.editor-status { margin: 0; padding: 0 14px; color: var(--muted); font-size: 0.85rem; min-height: 0; }
+.editor-status:empty { display: none; }
+.editor-problem { padding: 0 14px; }
+.editor-body { min-height: 360px; padding: 16px 20px 24px; line-height: 1.5; outline: none; font-family: "Times New Roman", Times, serif; font-size: 1.05rem; }
+.editor-body:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); }
+.editor-body h2 { font-size: 1.05rem; font-weight: 700; margin: 18px 0 6px; }
+.editor-body > p:first-child { font-weight: 700; }
+.editor-body ul { margin: 4px 0; padding-left: 1.4rem; list-style: disc; }
+.editor-body ul ul { list-style: circle; }
+.editor-body li p { margin: 2px 0; }
+.editor-body img { display: block; max-width: min(100%, 420px); max-height: 260px; margin: 8px 0; border: 1px solid var(--line); }
+.editor-body img.ProseMirror-selectednode { outline: 3px solid var(--blue); outline-offset: 2px; }
+.editor-body p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: #a99f91; float: left; height: 0; pointer-events: none; font-weight: 400; }
+.commit-dialog { width: min(640px, calc(100% - 24px)); border: 1px solid var(--line); background: var(--card); padding: 22px; }
+.commit-dialog::backdrop { background: rgba(29, 26, 22, 0.45); }
+.commit-dialog h2 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 1.4rem; margin: 0 0 4px; }
+.commit-dialog textarea { min-height: 220px; }
