@@ -7,12 +7,14 @@ import { arrangeReport, isEmptyReport } from "@/lib/ar/arrange";
 import { docToReport, hydrate, imageIds, reportToDoc } from "@/lib/ar/document";
 import { clearDraft, fingerprint, loadDraft, loadProfile, missingFields, PROFILE_LABELS, saveDraft, saveProfile, type Draft, type Profile } from "@/lib/ar/draft";
 import { applyPolish, type AiContext } from "@/lib/ar/ai";
+import { mergeSection } from "@/lib/ar/arrange";
 import { remaining, spend, type AiKind } from "@/lib/ar/quota";
 import { deleteImagesExcept, loadImage, missingImages, payloadCheck, PAYLOAD_LIMIT } from "@/lib/ar/images";
 import type { Report } from "@/lib/ar/report";
 import type { Period } from "@/lib/dtr/types";
 import { currentHalfMonth, periodFromParts } from "@/lib/period";
 import { DetailsCard } from "./DetailsCard";
+import { GenerateDialog } from "./GenerateDialog";
 import { Editor, type EditorHandle } from "./Editor";
 import { PolishDialog } from "./PolishDialog";
 import { PreviewPane } from "./PreviewPane";
@@ -43,6 +45,14 @@ function aiContext(profile: Profile, period: string): AiContext {
   return { position: profile.position, project: profile.project, period };
 }
 
+/** Up to 8 of the user's own bullets, so a generated AR sounds like them. */
+function styleSample(doc: JSONContent): string[] {
+  return docToReport(doc)
+    .sections.flatMap((section) => section.bullets.map((bullet) => bullet.text.trim()))
+    .filter(Boolean)
+    .slice(0, 8);
+}
+
 export function ArEditorPage() {
   const editorRef = useRef<EditorHandle>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
@@ -61,6 +71,7 @@ export function ArEditorPage() {
   const [error, setError] = useState("");
   const [missing, setMissing] = useState<(keyof Profile)[]>([]);
   const [polishOpen, setPolishOpen] = useState(false);
+  const [generateOpen, setGenerateOpen] = useState(false);
   // Bumped after each AI use so the "na lang" counts re-read storage.
   const [, setQuotaTick] = useState(0);
 
@@ -122,6 +133,7 @@ export function ArEditorPage() {
   const empty = useMemo(() => isEmptyReport(docToReport(doc)), [doc]);
   const stale = Boolean(preview && preview.fingerprint !== current);
   const polishLeft = ready ? remaining("polish") : 0;
+  const generateLeft = ready ? remaining("generate") : 0;
 
   function countAiUse(kind: AiKind) {
     spend(kind);
@@ -327,7 +339,7 @@ export function ArEditorPage() {
           />
         </div>
 
-        <Editor ref={editorRef} initial={initialDoc} onChange={setDoc} />
+        <Editor ref={editorRef} initial={initialDoc} onChange={setDoc} onAiGenerate={() => setGenerateOpen(true)} aiGenerateLeft={generateLeft} />
 
         <div className="savebar">
           <div className="ai-action">
@@ -377,6 +389,24 @@ export function ArEditorPage() {
           onClose={() => setPolishOpen(false)}
           onSpend={() => countAiUse("polish")}
           onApply={(polished) => editorRef.current?.setReport(applyPolish(docToReport(doc), polished))}
+        />
+      ) : null}
+      {profile ? (
+        <GenerateDialog
+          open={generateOpen}
+          context={{ ...aiContext(profile, period.label), intro: profile.intro }}
+          style={styleSample(doc)}
+          editorEmpty={empty}
+          onClose={() => setGenerateOpen(false)}
+          onSpend={() => countAiUse("generate")}
+          onApply={(report, mode) => {
+            const current = docToReport(doc);
+            editorRef.current?.setReport(
+              mode === "replace"
+                ? { intro: current.intro, sections: report.sections }
+                : report.sections.reduce((merged, section) => mergeSection(merged, section, "add"), current),
+            );
+          }}
         />
       ) : null}
 

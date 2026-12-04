@@ -25,6 +25,9 @@ type Props = {
   ref?: Ref<EditorHandle>;
   initial: JSONContent | null;
   onChange: (doc: JSONContent) => void;
+  onAiGenerate: () => void;
+  /** Generates left today; the button is off at 0. */
+  aiGenerateLeft: number;
 };
 
 const MAX_DEPTH = 2;
@@ -92,7 +95,7 @@ const MOD = isMac ? "⌘" : "Ctrl+";
 const SHIFT = isMac ? "⇧" : "Shift+";
 const ALT = isMac ? "⌥" : "Alt+";
 
-export function Editor({ ref, initial, onChange }: Props) {
+export function Editor({ ref, initial, onChange, onAiGenerate, aiGenerateLeft }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const [commitsOpen, setCommitsOpen] = useState(false);
@@ -270,6 +273,15 @@ export function Editor({ ref, initial, onChange }: Props) {
         </button>
         <button type="button" aria-label="I-paste ang commits" title="I-paste ang commits mula sa Notes" onClick={() => setCommitsOpen(true)}>
           I-paste ang commits
+        </button>
+        <button
+          type="button"
+          aria-label="Gawin ng AI"
+          title={aiGenerateLeft ? `Gawin ng AI (${aiGenerateLeft} na lang ngayong araw)` : "Gawin ng AI (ubos na ngayong araw, balik ka bukas)"}
+          disabled={aiGenerateLeft === 0}
+          onClick={onAiGenerate}
+        >
+          Gawin ng AI
         </button>
         <span className="toolbar-gap" aria-hidden="true" />
         <button type="button" aria-label="Bawiin" title={`Bawiin (${MOD}Z)`} disabled={!state?.canUndo} onClick={() => run((chain) => chain.undo())}>
