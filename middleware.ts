@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { GATE_COOKIE, passwordMatches } from "@/lib/gate";
+import { GATE_COOKIE, LEGACY_COOKIE, verifySessionToken } from "@/lib/gate";
 
 function homeUrl(request: NextRequest) {
   const home = request.nextUrl.clone();
@@ -9,9 +9,8 @@ function homeUrl(request: NextRequest) {
   return home;
 }
 
-export function middleware(request: NextRequest) {
+function route(request: NextRequest, open: boolean) {
   const { pathname } = request.nextUrl;
-  const open = passwordMatches(request.cookies.get(GATE_COOKIE)?.value);
 
   if (open) {
     if (pathname === "/login") return NextResponse.redirect(homeUrl(request));
@@ -29,6 +28,14 @@ export function middleware(request: NextRequest) {
   login.search = "";
   if (pathname !== "/") login.searchParams.set("next", pathname);
   return NextResponse.redirect(login);
+}
+
+export async function middleware(request: NextRequest) {
+  const open = await verifySessionToken(request.cookies.get(GATE_COOKIE)?.value);
+  const response = route(request, open);
+  // Browsers from before signed sessions still carry the plain password.
+  if (request.cookies.has(LEGACY_COOKIE)) response.cookies.delete(LEGACY_COOKIE);
+  return response;
 }
 
 export const config = {
