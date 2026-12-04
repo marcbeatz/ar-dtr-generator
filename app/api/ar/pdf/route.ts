@@ -1,9 +1,14 @@
 import { buildArPdf, type ArPdfInput } from "@/lib/ar/pdf";
+import type { Report } from "@/lib/ar/report";
 import { loadRaster } from "@/lib/extract";
 import { downloadName } from "@/lib/filename";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const BODY_LIMIT = 4_500_000;
+
+type Payload = Omit<ArPdfInput, "intro" | "sections"> & { report: Report };
 
 async function asPng(file: File) {
   const bytes = Buffer.from(await file.arrayBuffer());
@@ -14,34 +19,31 @@ async function asPng(file: File) {
 }
 
 export async function POST(request: Request) {
+  if (Number(request.headers.get("content-length") ?? 0) > BODY_LIMIT) {
+    return Response.json({ error: "Masyadong mabigat ang mga larawan. Magbawas tapos subukan ulit." }, { status: 413 });
+  }
   const form = await request.formData();
-  const file = form.get("file");
   const payload = form.get("payload");
-  if (!(file instanceof File) || typeof payload !== "string") {
-    return Response.json({ error: "The report file and the accomplishment text are both required." }, { status: 400 });
+  if (typeof payload !== "string") {
+    return Response.json({ error: "Nawawala ang report. Silipin ulit." }, { status: 400 });
   }
   try {
-    const body = JSON.parse(payload) as Omit<ArPdfInput, "sections"> & {
-      sections: { heading: string; bullets: { text: string; children: string[]; imageKeys: string[] }[] }[];
-    };
+    const { report, ...people } = JSON.parse(payload) as Payload;
     const images = new Map<string, Buffer>();
     for (const entry of form.getAll("images")) {
-      if (!(entry instanceof File)) continue;
-      images.set(entry.name, await asPng(entry));
+      if (entry instanceof File) images.set(entry.name, await asPng(entry));
     }
-    const input: ArPdfInput = {
-      ...body,
-      sections: body.sections.map((section) => ({
+    const pick = (ids: string[]) => ids.map((id) => images.get(id)).filter((image): image is Buffer => Boolean(image));
+    const pdf = await buildArPdf({
+      ...people,
+      intro: report.intro,
+      sections: report.sections.map((section) => ({
         heading: section.heading,
-        bullets: section.bullets.map((bullet) => ({
-          text: bullet.text,
-          children: bullet.children,
-          images: bullet.imageKeys.map((key) => images.get(key)).filter((image): image is Buffer => Boolean(image)),
-        })),
+        images: pick(section.images),
+        bullets: section.bullets.map((bullet) => ({ text: bullet.text, children: bullet.children, images: pick(bullet.images) })),
       })),
-    };
-    const pdf = await buildArPdf(Buffer.from(await file.arrayBuffer()), file.type || "application/pdf", input);
-    const filename = downloadName("AR", body.name, body.period);
+    });
+    const filename = downloadName("AR", people.name, people.period);
     return new Response(new Uint8Array(pdf), {
       headers: {
         "Content-Type": "application/pdf",
@@ -49,7 +51,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not build the accomplishment report.";
+    const message = error instanceof Error ? error.message : "Hindi mabuo ang accomplishment report.";
     return Response.json({ error: message }, { status: 422 });
   }
 }

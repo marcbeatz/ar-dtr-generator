@@ -236,13 +236,13 @@ export async function prepareUpload(bytes: Buffer, mime: string): Promise<Prepar
 export async function readDtr(bytes: Buffer, mime: string): Promise<DtrRead> {
   const prepared = await prepareUpload(bytes, mime);
   const tables = groupTables(verticalLines(prepared.image));
-  if (!tables.length) throw new Error("Could not find a Daily Time Record grid on this file.");
+  if (!tables.length) throw new Error("Walang makitang DTR grid sa file na 'to. Sigurado ka bang DTR 'yan?");
   const cols = tables[0];
   const rows = dayRows(prepared.image, cols);
-  if (rows.length < 31) throw new Error("Could not find all 30 days on this Daily Time Record.");
+  if (rows.length < 31) throw new Error("Hindi makita ang lahat ng araw sa DTR na 'to. May nawawala, parang tsinelas sa handaan.");
   const header = await readHeader(prepared.canvas, { cols, rows });
-  if (!header.name) throw new Error("Could not read the name above the time table.");
-  if (!header.period) throw new Error("Could not read the cutoff period on this Daily Time Record.");
+  if (!header.name) throw new Error("Hindi mabasa ang pangalan sa ibabaw ng table ng oras.");
+  if (!header.period) throw new Error("Hindi mabasa ang cutoff sa DTR na 'to.");
   const recognized = await readTable(prepared.canvas, prepared.image, cols, rows);
   const right = tables[tables.length - 1];
   const rightRows = right === cols ? rows : dayRows(prepared.image, right);
@@ -301,6 +301,6 @@ export async function locateGrid(bytes: Buffer, mime: string) {
   const tables = groupTables(verticalLines(prepared.image))
     .map((cols) => ({ cols, rows: dayRows(prepared.image, cols) }))
     .filter((table) => table.rows.length >= 31);
-  if (!tables.length) throw new Error("Could not find a Daily Time Record grid on this file.");
+  if (!tables.length) throw new Error("Walang makitang DTR grid sa file na 'to. Sigurado ka bang DTR 'yan?");
   return { ...prepared, tables };
 }

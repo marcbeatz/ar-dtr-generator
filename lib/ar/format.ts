@@ -63,8 +63,15 @@ export function formatNotes(raw: string): Notes {
       if (introOpen && intro) introOpen = false;
       continue;
     }
-    const marked = bulletOf(line);
     const plain = clean(line);
+    const explicit = plain.match(/^#\s+(.+)$/);
+    if (explicit) {
+      introOpen = false;
+      current = { heading: clean(explicit[1]), bullets: [] };
+      sections.push(current);
+      continue;
+    }
+    const marked = bulletOf(line);
     if (!marked && isHeading(plain)) {
       introOpen = false;
       current = { heading: plain, bullets: [] };
@@ -88,6 +95,80 @@ export function formatNotes(raw: string): Notes {
     intro: clean(intro),
     sections: sections.filter((section) => section.heading || section.bullets.length),
   };
+}
+
+const GIT_NOISE = /^(commit\s+[0-9a-f]{7,40}\b.*|[0-9a-f]{7,40}|author:.*|date:.*|merge:.*|co-authored-by:.*|signed-off-by:.*)$/i;
+
+function sentence(text: string): string {
+  return clean(text.replace(/^(?:[-*•●○◦]\s+)/, "")).replace(/\.+$/, "");
+}
+
+// Commits pasted from notes: "subject, blank line, body" per commit. The subject
+// becomes a bullet and each body line or sentence a sub-bullet, without trailing periods.
+export function commitsToNotes(raw: string, heading: string): string {
+  const blocks = raw
+    .replace(/\t/g, "  ")
+    .split(/\r?\n\s*\r?\n/)
+    .map((block) =>
+      block
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !GIT_NOISE.test(line)),
+    );
+
+  const lines: string[] = [];
+  const title = clean(heading);
+  if (title) lines.push(`# ${title}`);
+
+  // A subject still waiting for its body: the next blank-line block is that body
+  // when it reads like prose rather than another one-line subject.
+  let awaitingBody = false;
+  for (const block of blocks) {
+    if (!block.length) continue;
+    if (awaitingBody && looksLikeBody(block)) {
+      pushBody(lines, block);
+      awaitingBody = false;
+      continue;
+    }
+    const [subject, ...body] = block;
+    const text = sentence(subject);
+    if (!text) continue;
+    lines.push(`- ${text}`);
+    pushBody(lines, body);
+    awaitingBody = body.length === 0;
+  }
+  return lines.join("\n");
+}
+
+const SENTENCE_BREAK = /(?<=[.!?])\s+(?=[A-Z"(])/;
+
+const BODY_OPENERS = new Set(
+  "the this these that those it its a an now when if each every all only no previously before after so because without".split(" "),
+);
+
+// Subjects open with an imperative verb ("Require", "Mark"); bodies usually open
+// with a noun or article ("Filers must…", "The tax rate…", "Name, TIN, and…").
+function opensLikeBody(line: string): boolean {
+  const first = line.split(/\s+/)[0] ?? "";
+  const word = first.replace(/[^A-Za-z]/g, "").toLowerCase();
+  if (BODY_OPENERS.has(word)) return true;
+  if (first.endsWith(",")) return true;
+  return /[^su]s$/.test(word);
+}
+
+function looksLikeBody(block: string[]): boolean {
+  if (block.length > 1) return true;
+  const [line] = block;
+  return line.split(SENTENCE_BREAK).length > 1 || line.split(/\s+/).length > 14 || opensLikeBody(line);
+}
+
+function pushBody(lines: string[], body: string[]) {
+  for (const line of body) {
+    for (const part of line.split(SENTENCE_BREAK)) {
+      const text = sentence(part);
+      if (text) lines.push(`  - ${text}`);
+    }
+  }
 }
 
 export function toNotes(intro: string, sections: Section[]): string {

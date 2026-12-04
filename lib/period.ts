@@ -63,6 +63,14 @@ export function parsePeriod(text: string): Period | null {
   return null;
 }
 
+/** The pay period a date falls in: the 1st–15th, or the 16th to month end. */
+export function currentHalfMonth(now: Date): Period {
+  const month = now.getMonth() + 1;
+  const year = now.getFullYear();
+  if (now.getDate() <= 15) return periodFromParts(month, year, 1, 15);
+  return periodFromParts(month, year, 16, daysInMonth(year, month));
+}
+
 export function periodFromParts(month: number, year: number, startDay: number, endDay: number): Period {
   return {
     label: `${monthName(month)} ${startDay}-${endDay}, ${year}`,

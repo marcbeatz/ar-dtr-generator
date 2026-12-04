@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { daysInMonth, monthName } from "@/lib/period";
 
-const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const WEEKDAYS = ["Lin", "Lun", "Mar", "Miy", "Huw", "Biy", "Sab"];
 const MIN_YEAR = 1990;
 const MAX_YEAR = 2100;
 
@@ -155,14 +155,14 @@ export function DateRangeField({
     ? [
         { label: "1–15", startDay: 1, endDay: Math.min(15, last) },
         { label: `16–${last}`, startDay: 16, endDay: last },
-        { label: "Full month", startDay: 1, endDay: last },
+        { label: "Buong buwan", startDay: 1, endDay: last },
       ]
     : [];
 
   const status =
     pending == null
-      ? `${committedEnd - committedStart + 1} days selected`
-      : `${monthName(cursor.month)} ${pending}. Choose the last day.`;
+      ? `${committedEnd - committedStart + 1} araw ang napili`
+      : `${monthName(cursor.month)} ${pending}. Ngayon, piliin ang huling araw.`;
 
   return (
     <div className={["range-field", open ? "is-open" : "", className ?? ""].filter(Boolean).join(" ")} ref={rootRef}>
@@ -176,11 +176,11 @@ export function DateRangeField({
       >
         <span className={required ? "range-kicker req" : "range-kicker"}>{label}</span>
         <strong>{text}</strong>
-        <span className="range-action">{open ? "Close" : "Change"}</span>
+        <span className="range-action">{open ? "Isara" : "Palitan"}</span>
       </button>
       {open ? (
         <>
-          <button type="button" className="range-backdrop" aria-label="Close calendar" onClick={dismiss} />
+          <button type="button" className="range-backdrop" aria-label="Isara ang kalendaryo" onClick={dismiss} />
           <div
             id={panelId}
             className="range-panel"
@@ -195,12 +195,12 @@ export function DateRangeField({
                 {status}
               </p>
               <button type="button" className="range-close" onClick={dismiss}>
-                Close
+                Isara
               </button>
             </div>
             <div className="range-nav">
               {navigateMonths ? (
-                <button type="button" aria-label="Previous month" disabled={atMin} onClick={() => shift(-1)}>
+                <button type="button" aria-label="Nakaraang buwan" disabled={atMin} onClick={() => shift(-1)}>
                   ‹
                 </button>
               ) : (
@@ -210,7 +210,7 @@ export function DateRangeField({
                 {monthName(cursor.month)} {cursor.year}
               </strong>
               {navigateMonths ? (
-                <button type="button" aria-label="Next month" disabled={atMax} onClick={() => shift(1)}>
+                <button type="button" aria-label="Susunod na buwan" disabled={atMax} onClick={() => shift(1)}>
                   ›
                 </button>
               ) : (
@@ -270,8 +270,8 @@ export function DateRangeField({
             ) : null}
             <p className="range-hint">
               {navigateMonths
-                ? "Choose the first day, then the last. Tap a day twice for a single day. A record stays inside one month."
-                : "Choose the first day, then the last. Tap a day twice for a single day."}
+                ? "Piliin ang unang araw, tapos ang huli. I-tap nang dalawang beses kung isang araw lang. Isang buwan lang kada record, bawal mag-time travel."
+                : "Piliin ang unang araw, tapos ang huli. I-tap nang dalawang beses kung isang araw lang."}
             </p>
           </div>
         </>

@@ -4,20 +4,20 @@ export default function HomePage() {
   return (
     <main>
       <section className="hero">
-        <h1>A copy of the form you already use.</h1>
+        <h1>Ang form na kabisado mo na, pero tinatamad ka pa ring sagutan.</h1>
         <p>
-          Fill a Daily Time Record from a name and a cutoff, or start from a form you already have.
-          Accomplishment reports keep the letterhead and come back as aligned bullets.
+          Gumawa ng Daily Time Record gamit lang ang pangalan at cutoff, o simulan sa luma mong form.
+          Ang Accomplishment Report, buo pa rin ang letterhead at pantay-pantay ang bullets, kahit hindi mo na maalala kung ano talaga ginawa mo nitong kinsenas.
         </p>
       </section>
       <section className="choices">
         <Link className="choice" href="/dtr">
           <strong>Daily Time Record</strong>
-          <span>Enter a name and the days to cover. Weekdays fill in for that range. A printed form is optional.</span>
+          <span>Ilagay ang pangalan at mga araw. Kusang mapupuno ang weekdays, parang may kakampi ka sa HR. Optional ang naka-print na form.</span>
         </Link>
         <Link className="choice" href="/ar">
           <strong>Accomplishment Report</strong>
-          <span>Keep the letterhead and the name on the form. Paste notes and get nested bullets, with room for screenshots.</span>
+          <span>Nandiyan na ang letterhead at pangalan mo. I-paste ang notes, lalabas na naka-bullet, may puwang pa para sa screenshots na pruweba na nagtrabaho ka talaga.</span>
         </Link>
       </section>
     </main>

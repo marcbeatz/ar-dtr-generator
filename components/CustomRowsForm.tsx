@@ -45,8 +45,8 @@ export function CustomRowsForm({ period, rows, onChange }: Props) {
 
   return (
     <div className="custom-rows">
-      <h2>Holidays and labels</h2>
-      <p className="note">Optional. A label replaces the times on those days and prints across the row.</p>
+      <h2>Holidays at iba pang palusot</h2>
+      <p className="note">Optional. Papalitan ng label ang oras sa mga araw na 'yon at isusulat sa buong row.</p>
       <form
         className="label-form"
         onSubmit={(event) => {
@@ -56,7 +56,7 @@ export function CustomRowsForm({ period, rows, onChange }: Props) {
         }}
       >
         <DateRangeField
-          label="Days"
+          label="Mga araw"
           year={period.year}
           month={period.month}
           startDay={from}
@@ -69,17 +69,17 @@ export function CustomRowsForm({ period, rows, onChange }: Props) {
           }}
         />
         <label className="field">
-          <span>Text on the row</span>
+          <span>Ano'ng nakasulat sa row</span>
           <input list="holiday-names" placeholder="Bonifacio Day, Official business, P.N. 1447..." value={label} onChange={(event) => setLabel(event.target.value)} />
         </label>
-        <button className="ghost" type="submit" disabled={!label.trim()}>Add row</button>
+        <button className="ghost" type="submit" disabled={!label.trim()}>Idagdag ang row</button>
         <datalist id="holiday-names">
           {[...new Set(holidays.map((holiday) => holiday.name))].map((name) => <option key={name} value={name} />)}
         </datalist>
       </form>
       {suggestions.length ? (
         <div className="suggestions">
-          <span className="meta-label">Holidays in this period</span>
+          <span className="meta-label">Mga holiday sa cutoff na 'to (yehey!)</span>
           {suggestions.map((holiday) => (
             <button
               key={`${holiday.day}-${holiday.name}`}
@@ -100,7 +100,7 @@ export function CustomRowsForm({ period, rows, onChange }: Props) {
               <li key={`${row.from}-${row.to}-${index}`} className={outside ? "outside" : ""}>
                 <DateRangeField
                   compact
-                  label="Days"
+                  label="Mga araw"
                   year={period.year}
                   month={period.month}
                   startDay={row.from}
@@ -110,12 +110,12 @@ export function CustomRowsForm({ period, rows, onChange }: Props) {
                   onChange={({ startDay, endDay }) => update(index, { from: startDay, to: endDay })}
                 />
                 <label className="field">
-                  <span>Text</span>
-                  <input aria-label="Row text" value={row.label} onChange={(event) => update(index, { label: event.target.value })} />
-                  {outside ? <small>Outside the cutoff, not printed.</small> : null}
+                  <span>Nakasulat</span>
+                  <input aria-label="Nakasulat sa row" value={row.label} onChange={(event) => update(index, { label: event.target.value })} />
+                  {outside ? <small>Labas sa cutoff, hindi ipi-print.</small> : null}
                 </label>
                 <button className="ghost" type="button" onClick={() => onChange(rows.filter((_, at) => at !== index))}>
-                  Remove
+                  Tanggalin
                 </button>
               </li>
             );

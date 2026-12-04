@@ -6,7 +6,7 @@ import { DateRangeField, type DateRange } from "./DateRangeField";
 import { applyRows, fillDays } from "@/lib/dtr/fill";
 import { ABSENT_HOURS, TIME_FIELDS, absentDays, type CustomRow, type DayRow, type Period, type TimeField } from "@/lib/dtr/types";
 import { downloadIssues } from "@/lib/dtr/validate";
-import { daysInMonth, periodFromParts } from "@/lib/period";
+import { currentHalfMonth, daysInMonth, periodFromParts } from "@/lib/period";
 
 type Payload = {
   name: string;
@@ -20,26 +20,18 @@ const DEFAULT_HEAD_OFFICER = "SIMON, AHMED GENESIS F.";
 const HEAD_OFFICER_KEY = "dtr.headOfficer";
 const BLANK_TIMES: Record<TimeField, string> = { amIn: "", amOut: "", pmIn: "", pmOut: "" };
 const TIME_LABELS: Record<TimeField, string> = {
-  amIn: "A.M. arrival",
-  amOut: "A.M. departure",
-  pmIn: "P.M. arrival",
-  pmOut: "P.M. departure",
+  amIn: "A.M. dating",
+  amOut: "A.M. alis",
+  pmIn: "P.M. dating",
+  pmOut: "P.M. alis",
 };
-
-function startingPeriod(): Period {
-  const now = new Date();
-  const month = now.getMonth() + 1;
-  const year = now.getFullYear();
-  if (now.getDate() <= 15) return periodFromParts(month, year, 1, 15);
-  return periodFromParts(month, year, 16, daysInMonth(year, month));
-}
 
 function blankDraft(period: Period): Payload {
   return { name: "", period, recognized: [], days: fillDays([], period), rows: [] };
 }
 
 export function DtrStudio() {
-  const [data, setData] = useState<Payload>(() => blankDraft(startingPeriod()));
+  const [data, setData] = useState<Payload>(() => blankDraft(currentHalfMonth(new Date())));
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
@@ -68,13 +60,13 @@ export function DtrStudio() {
       const response = await fetch("/api/dtr/parse", { method: "POST", body });
       const json = await response.json();
       if (!response.ok) {
-        setError(json.error ?? "Could not read that file.");
+        setError(json.error ?? "Hindi ko mabasa ang file na 'yan. Mas malabo pa sa label ng relasyon niyo.");
         return;
       }
       setFile(next);
       setData({ name: json.name, period: json.period, recognized: json.recognized, days: json.days, rows: [] });
     } catch {
-      setError("Could not read that file.");
+      setError("Hindi ko mabasa ang file na 'yan. Mas malabo pa sa label ng relasyon niyo.");
     } finally {
       setReading(false);
     }
@@ -145,7 +137,7 @@ export function DtrStudio() {
     setBusy(false);
     if (!response.ok) {
       const json = await response.json().catch(() => ({}));
-      setError(json.error ?? "Could not build the PDF.");
+      setError(json.error ?? "Ayaw mabuo ng PDF. Subukan ulit, baka nagtatampo lang.");
       return;
     }
     const blob = await response.blob();
@@ -162,11 +154,11 @@ export function DtrStudio() {
   return (
     <main className="studio">
       <h1 className="page-title">Daily Time Record</h1>
-      <p className="lede">Enter a name and the days this record covers. The PDF can be a new form, or the file you upload.</p>
+      <p className="lede">Ilagay ang pangalan at ang mga araw na sakop. Puwedeng bagong form ang PDF, o 'yung file na in-upload mo mismo.</p>
 
       <div className="upload-line">
         <label className="ghost file-btn">
-          {reading ? "Reading…" : file ? "Replace file" : "Upload a DTR"}
+          {reading ? "Binabasa…" : file ? "Palitan ang file" : "Mag-upload ng DTR"}
           <input
             type="file"
             accept="application/pdf,image/*"
@@ -178,10 +170,10 @@ export function DtrStudio() {
             }}
           />
         </label>
-        {file ? <span className="file-name">{file.name}</span> : <p>Optional. A PDF or photo fills the name, the period, and any times already printed.</p>}
+        {file ? <span className="file-name">{file.name}</span> : <p>Optional. Pupunuin ng PDF o litrato ang pangalan, ang cutoff, at mga oras na naka-print na.</p>}
         {file ? (
           <button className="ghost" type="button" onClick={() => setFile(null)}>
-            Clear file
+            Alisin ang file
           </button>
         ) : null}
       </div>
@@ -191,14 +183,14 @@ export function DtrStudio() {
       <div className="sheet">
         <div className="section record-grid">
           <div>
-            <h2>Record</h2>
+            <h2>Talaan</h2>
             <label className="field">
-              <span className="req">Name</span>
+              <span className="req">Pangalan</span>
               <input autoFocus autoComplete="name" value={data.name} onChange={(event) => setData({ ...data, name: event.target.value })} />
             </label>
             <DateRangeField
               className="period-range"
-              label="Period"
+              label="Cutoff"
               required
               navigateMonths
               year={data.period.year}
@@ -210,17 +202,17 @@ export function DtrStudio() {
           </div>
 
           <div>
-            <h2>Head officer</h2>
+            <h2>Head officer (ang pipirma, sana agad)</h2>
             <div className="officer">
               <label className="field">
-                <span>Printed name</span>
+                <span>Pangalang ipi-print</span>
                 <input value={headOfficer} placeholder={DEFAULT_HEAD_OFFICER} onChange={(event) => updateHeadOfficer(event.target.value)} />
               </label>
               <button className="ghost" type="button" disabled={headOfficer === DEFAULT_HEAD_OFFICER} onClick={() => updateHeadOfficer(DEFAULT_HEAD_OFFICER)}>
-                Reset
+                Ibalik
               </button>
             </div>
-            <p className="hint">Printed on both copies, above the signature line.</p>
+            <p className="hint">Naka-print sa dalawang kopya, sa ibabaw ng linya ng pirma.</p>
           </div>
         </div>
 
@@ -229,19 +221,19 @@ export function DtrStudio() {
         </div>
 
         <div className="section">
-          <h2>Daily times</h2>
-          <p className="note">Arrivals fall between 6:00 and 8:00 a.m., and each weekday covers at least eight hours. You can edit any open cell. WFH is optional and prints beside that day on both copies. Marking a day absent clears its times and counts eight hours of undertime. An upload turns it on for the days already marked.</p>
+          <h2>Oras araw-araw</h2>
+          <p className="note">Dumarating ka sa pagitan ng 6:00 at 8:00 a.m., at bawat weekday ay may walong oras man lang. Sipag mo naman. Puwede mong i-edit ang kahit anong bukas na cell. Optional ang WFH at ipi-print ito sa tabi ng araw na 'yon sa dalawang kopya. Kapag minarkahang absent, mabubura ang oras at may walong oras na undertime (paalam, sweldo). Kapag nag-upload, naka-check na ito sa mga araw na may marka na.</p>
           <div className="grid-wrap">
             <table className="times">
               <thead>
                 <tr>
-                  <th>Day</th>
-                  <th>A.M. arrival</th>
-                  <th>A.M. departure</th>
-                  <th>P.M. arrival</th>
-                  <th>P.M. departure</th>
+                  <th>Araw</th>
+                  <th>A.M. dating</th>
+                  <th>A.M. alis</th>
+                  <th>P.M. dating</th>
+                  <th>P.M. alis</th>
                   <th>Absent</th>
-                  <th>Undertime (hrs)</th>
+                  <th>Undertime (oras)</th>
                   <th>WFH</th>
                 </tr>
               </thead>
@@ -253,21 +245,21 @@ export function DtrStudio() {
                   return (
                     <tr key={day.day} className={outside ? "outside" : added || (imported && day.label && !original?.label) ? "proposed" : ""}>
                       <td className="day-cell">
-                        <span className="day-word">Day</span>
+                        <span className="day-word">Araw</span>
                         {day.day}
                       </td>
                       {day.label ? (
                         <td className="span-cell" colSpan={4} data-label="Label">
-                          <input aria-label={`Day ${day.day} label`} value={day.label} disabled={outside} onChange={(event) => updateDay(day.day, "label", event.target.value)} />
+                          <input aria-label={`Araw ${day.day} label`} value={day.label} disabled={outside} onChange={(event) => updateDay(day.day, "label", event.target.value)} />
                         </td>
                       ) : (
                         TIME_FIELDS.map((field) => (
                           <td key={field} data-label={TIME_LABELS[field]}>
                             <input
-                              aria-label={`Day ${day.day} ${field}`}
+                              aria-label={`Araw ${day.day} ${TIME_LABELS[field]}`}
                               value={day[field]}
                               disabled={outside || day.absent || original?.keep.includes(field)}
-                              placeholder={day.absent ? "absent" : original?.keep.includes(field) ? "as printed" : ""}
+                              placeholder={day.absent ? "absent" : original?.keep.includes(field) ? "gaya ng naka-print" : ""}
                               onChange={(event) => updateDay(day.day, field, event.target.value)}
                             />
                           </td>
@@ -276,19 +268,19 @@ export function DtrStudio() {
                       <td className="check-cell" data-label="Absent">
                         <input
                           type="checkbox"
-                          aria-label={`Day ${day.day} absent`}
+                          aria-label={`Araw ${day.day} absent`}
                           checked={day.absent}
                           disabled={outside || Boolean(day.label)}
                           onChange={(event) => updateAbsent(day.day, event.target.checked)}
                         />
                       </td>
-                      <td className="undertime-cell" data-label="Undertime (hrs)">
+                      <td className="undertime-cell" data-label="Undertime (oras)">
                         {day.absent && !day.label && !outside ? ABSENT_HOURS : ""}
                       </td>
-                      <td className="check-cell" data-label="Work from home">
+                      <td className="check-cell" data-label="WFH (sa bahay lang)">
                         <input
                           type="checkbox"
-                          aria-label={`Day ${day.day} work from home`}
+                          aria-label={`Araw ${day.day} WFH`}
                           checked={day.wfh}
                           onChange={(event) =>
                             setData({
@@ -304,8 +296,8 @@ export function DtrStudio() {
               </tbody>
               <tfoot>
                 <tr className="total-row">
-                  <td colSpan={6}>Total undertime</td>
-                  <td className="undertime-cell" data-label="Total undertime (hrs)">{undertimeHours}</td>
+                  <td colSpan={6}>Kabuuang undertime</td>
+                  <td className="undertime-cell" data-label="Kabuuang undertime (oras)">{undertimeHours}</td>
                   <td />
                 </tr>
               </tfoot>
@@ -315,10 +307,10 @@ export function DtrStudio() {
 
         <div className="download-bar">
           <button className={busy ? "primary is-busy" : "primary"} type="button" disabled={Boolean(blocked) || busy || reading} onClick={download}>
-            {busy ? "Preparing PDF…" : "Download PDF"}
+            {busy ? "Inihahanda ang PDF…" : "I-download ang PDF"}
           </button>
           <p id="dtr-issue" className="note">
-            {blocked || (file ? "The uploaded page is filled and downloaded." : "A new form is created, with both copies filled the same way.")}
+            {blocked || (file ? "Pupunuin at ida-download ang page na in-upload mo." : "Gagawa ng bagong form, magkapareho ang laman ng dalawang kopya. Parang kambal.")}
           </p>
         </div>
       </div>
