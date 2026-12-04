@@ -11,18 +11,23 @@ import { mergeSection } from "@/lib/ar/arrange";
 import { docToReport, hydrate, reportToDoc } from "@/lib/ar/document";
 import { ACCEPTED, compressImage, saveImage } from "@/lib/ar/images";
 import { foreignImageCount, pastesAsImages } from "@/lib/ar/paste";
-import type { ReportSection } from "@/lib/ar/report";
+import type { Report, ReportSection } from "@/lib/ar/report";
 import { CommitDialog } from "./CommitDialog";
 
 export type EditorHandle = {
   setDoc: (doc: JSONContent) => void;
   isEmpty: () => boolean;
+  /** Replaces the content with a report, keeping screenshots shown; Bawiin undoes it. */
+  setReport: (report: Report) => void;
 };
 
 type Props = {
   ref?: Ref<EditorHandle>;
   initial: JSONContent | null;
   onChange: (doc: JSONContent) => void;
+  onAiGenerate: () => void;
+  /** Generates left today; the button is off at 0. */
+  aiGenerateLeft: number;
 };
 
 const MAX_DEPTH = 2;
@@ -90,7 +95,7 @@ const MOD = isMac ? "⌘" : "Ctrl+";
 const SHIFT = isMac ? "⇧" : "Shift+";
 const ALT = isMac ? "⌥" : "Alt+";
 
-export function Editor({ ref, initial, onChange }: Props) {
+export function Editor({ ref, initial, onChange, onAiGenerate, aiGenerateLeft }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const [commitsOpen, setCommitsOpen] = useState(false);
@@ -159,9 +164,17 @@ export function Editor({ ref, initial, onChange }: Props) {
     }),
   });
 
+  // Rebuilding the doc from a report drops image src, so it is put back by id.
+  function showReport(report: Report) {
+    if (!editor) return;
+    const sources = imageSources(editor.getJSON());
+    editor.chain().focus().setContent(hydrate(reportToDoc(report), (id) => sources.get(id)), { emitUpdate: true }).run();
+  }
+
   useImperativeHandle(ref, () => ({
     setDoc: (doc) => editor?.chain().setContent(doc, { emitUpdate: true }).run(),
     isEmpty: () => editor?.isEmpty ?? true,
+    setReport: showReport,
   }), [editor]);
 
   // Clears the image error after a while so it does not linger over later work.
@@ -209,10 +222,7 @@ export function Editor({ ref, initial, onChange }: Props) {
 
   function insertSection(section: ReportSection, mode: "replace" | "add") {
     if (!editor) return;
-    const current = editor.getJSON();
-    const sources = imageSources(current);
-    const merged = mergeSection(docToReport(current), section, mode);
-    editor.chain().focus().setContent(hydrate(reportToDoc(merged), (id) => sources.get(id)), { emitUpdate: true }).run();
+    showReport(mergeSection(docToReport(editor.getJSON()), section, mode));
   }
 
   // Arrow keys move between toolbar buttons; Tab leaves the toolbar.
@@ -263,6 +273,15 @@ export function Editor({ ref, initial, onChange }: Props) {
         </button>
         <button type="button" aria-label="I-paste ang commits" title="I-paste ang commits mula sa Notes" onClick={() => setCommitsOpen(true)}>
           I-paste ang commits
+        </button>
+        <button
+          type="button"
+          aria-label="Gawin ng AI"
+          title={aiGenerateLeft ? `Gawin ng AI (${aiGenerateLeft} na lang ngayong araw)` : "Gawin ng AI (ubos na ngayong araw, balik ka bukas)"}
+          disabled={aiGenerateLeft === 0}
+          onClick={onAiGenerate}
+        >
+          Gawin ng AI
         </button>
         <span className="toolbar-gap" aria-hidden="true" />
         <button type="button" aria-label="Bawiin" title={`Bawiin (${MOD}Z)`} disabled={!state?.canUndo} onClick={() => run((chain) => chain.undo())}>
