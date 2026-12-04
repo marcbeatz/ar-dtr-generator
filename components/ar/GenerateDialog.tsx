@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { draftToReport, MAX_FOLLOWUPS, splitProjects, type GenerateRequest, type GenerateResponse, type Turn } from "@/lib/ar/ai";
+import { draftToReport, generateTooLong, MAX_FOLLOWUPS, splitProjects, type GenerateRequest, type GenerateResponse, type Turn } from "@/lib/ar/ai";
 import { postAi } from "@/lib/ar/ai-client";
 import type { Report } from "@/lib/ar/report";
 import { AiReview } from "./AiReview";
@@ -78,6 +78,10 @@ export function GenerateDialog({ open, context, style, editorEmpty, onClose, onS
       finish,
       style,
     };
+    if (generateTooLong(body)) {
+      setStep({ kind: "error", message: "Masyadong mahaba ang laman. Bawasan muna ang notes o mga sagot tapos subukan ulit.", retry: { turns: nextTurns, finish } });
+      return;
+    }
     try {
       const result = await postAi<GenerateResponse>("/api/ar/generate", body);
       if (id !== request.current) return;
@@ -91,6 +95,19 @@ export function GenerateDialog({ open, context, style, editorEmpty, onClose, onS
       if (id !== request.current) return;
       setStep({ kind: "error", message: error instanceof Error ? error.message : "Hindi maabot ang AI. Subukan ulit.", retry: { turns: nextTurns, finish } });
     }
+  }
+
+  // From an error, back to where the failed request came from, with what was
+  // typed still there, so notes or an answer can be shortened.
+  function goBack(sentTurns: Turn[]) {
+    const last = sentTurns[sentTurns.length - 1];
+    if (!last) {
+      setStep({ kind: "notes" });
+      return;
+    }
+    setTurns(sentTurns.slice(0, -1));
+    setAnswer(last.answer ?? "");
+    setStep({ kind: "question", question: last.question });
   }
 
   function apply(report: Report, mode: "replace" | "add") {
@@ -204,7 +221,8 @@ export function GenerateDialog({ open, context, style, editorEmpty, onClose, onS
           />
           <div className="actions">
             {editorEmpty ? (
-              <button className="primary" type="button" onClick={() => apply(step.report, "replace")}>Gamitin ito</button>
+              // "add" on an editor without text still keeps any screenshots and headings already there.
+              <button className="primary" type="button" onClick={() => apply(step.report, "add")}>Gamitin ito</button>
             ) : (
               <>
                 <button className="primary" type="button" onClick={() => apply(step.report, "replace")}>Palitan lahat</button>
@@ -221,6 +239,7 @@ export function GenerateDialog({ open, context, style, editorEmpty, onClose, onS
           <p className="error" role="alert">{step.message}</p>
           <div className="actions">
             <button className="primary" type="button" onClick={() => void send(step.retry.turns, step.retry.finish)}>Subukan ulit</button>
+            <button className="ghost" type="button" onClick={() => goBack(step.retry.turns)}>← Bumalik</button>
             <button className="ghost" type="button" onClick={askToClose}>Huwag na</button>
           </div>
         </>

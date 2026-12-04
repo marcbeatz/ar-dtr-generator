@@ -6,8 +6,7 @@ import { DateRangeField, type DateRange } from "@/components/DateRangeField";
 import { arrangeReport, isEmptyReport } from "@/lib/ar/arrange";
 import { docToReport, hydrate, imageIds, reportToDoc } from "@/lib/ar/document";
 import { clearDraft, fingerprint, loadDraft, loadProfile, missingFields, PROFILE_LABELS, saveDraft, saveProfile, type Draft, type Profile } from "@/lib/ar/draft";
-import { applyPolish, type AiContext } from "@/lib/ar/ai";
-import { mergeSection } from "@/lib/ar/arrange";
+import { applyDraft, applyPolish, type AiContext } from "@/lib/ar/ai";
 import { remaining, spend, type AiKind } from "@/lib/ar/quota";
 import { deleteImagesExcept, loadImage, missingImages, payloadCheck, PAYLOAD_LIMIT } from "@/lib/ar/images";
 import type { Report } from "@/lib/ar/report";
@@ -399,14 +398,7 @@ export function ArEditorPage() {
           editorEmpty={empty}
           onClose={() => setGenerateOpen(false)}
           onSpend={() => countAiUse("generate")}
-          onApply={(report, mode) => {
-            const current = docToReport(doc);
-            editorRef.current?.setReport(
-              mode === "replace"
-                ? { intro: current.intro, sections: report.sections }
-                : report.sections.reduce((merged, section) => mergeSection(merged, section, "add"), current),
-            );
-          }}
+          onApply={(report, mode) => editorRef.current?.setReport(applyDraft(docToReport(doc), report, mode))}
         />
       ) : null}
 

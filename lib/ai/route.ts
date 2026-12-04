@@ -1,9 +1,8 @@
+import { BODY_TEXT_LIMIT } from "../ar/ai";
 import { AI_MESSAGES, toAiError } from "./gemini";
 
 // The shared body of the AI routes: size check, JSON parsing, validation, and
 // turning failures into { error } with the right status.
-
-export const BODY_TEXT_LIMIT = 50_000;
 
 export async function handleAi<T>(request: Request, parse: (body: unknown) => T | null, run: (input: T) => Promise<unknown>): Promise<Response> {
   const raw = await request.text();

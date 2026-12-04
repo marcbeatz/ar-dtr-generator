@@ -1,3 +1,4 @@
+import { mergeSection } from "./arrange";
 import type { Report } from "./report";
 
 // Shapes and checks shared by the AI polish and generate routes and their
@@ -5,6 +6,8 @@ import type { Report } from "./report";
 // what came back is safe to put in the editor.
 
 export const MAX_FOLLOWUPS = 5;
+/** The most request text the AI routes accept; the browser checks first so notes can be trimmed. */
+export const BODY_TEXT_LIMIT = 50_000;
 
 export type AiContext = { position: string; project: string; period: string };
 export type PolishBullet = { id: string; section: string; text: string; children: string[] };
@@ -93,6 +96,21 @@ export function draftToReport(draft: DraftReport, intro: string): Report {
       })),
     })),
   };
+}
+
+/** Puts a generated draft in the editor's report: "add" merges by heading and keeps every screenshot; "replace" keeps only the intro. */
+export function applyDraft(current: Report, draft: Report, mode: "replace" | "add"): Report {
+  if (mode === "replace") return { intro: current.intro, sections: draft.sections };
+  return draft.sections.reduce((merged, section) => mergeSection(merged, section, "add"), current);
+}
+
+export function generateTooLong(request: GenerateRequest): boolean {
+  return JSON.stringify(request).length > BODY_TEXT_LIMIT;
+}
+
+/** Compares headings the way a person would: ignoring case, dashes, spaces and symbols. */
+export function headingKey(heading: string): string {
+  return cleanText(heading).toLowerCase().replace(/[^a-z0-9]+/g, "");
 }
 
 export function splitProjects(input: string): string[] {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { AI_MESSAGES } from "../ai/gemini";
+import { AI_MESSAGES, AiError } from "../ai/gemini";
 import type { GenerateRequest, PolishRequest, Turn } from "./ai";
 import { runGenerate, runPolish } from "./ai-run";
 import { REPORT_SCHEMA, STEP_SCHEMA } from "./prompts";
@@ -29,6 +29,18 @@ describe("runPolish", () => {
     const ask = vi.fn().mockResolvedValueOnce({ bullets: both.bullets.slice(0, 1) }).mockResolvedValueOnce(both);
     expect(await runPolish(polish, ask)).toHaveLength(2);
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries once when the AI answer is not valid JSON", async () => {
+    const ask = vi.fn().mockRejectedValueOnce(new AiError(502, AI_MESSAGES.invalid)).mockResolvedValueOnce(both);
+    expect(await runPolish(polish, ask)).toHaveLength(2);
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry when Gemini is busy", async () => {
+    const ask = vi.fn().mockRejectedValue(new AiError(429, AI_MESSAGES.busy));
+    await expect(runPolish(polish, ask)).rejects.toMatchObject({ status: 429 });
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 
   it("gives up after two bad answers", async () => {
@@ -88,6 +100,25 @@ describe("runGenerate", () => {
         sections: [
           { heading: "NGP", bullets: [{ text: "Fixed - the login", children: [] }] },
           { heading: "MEETINGS", bullets: [{ text: "Sprint review", children: [] }] },
+        ],
+      },
+    });
+  });
+
+  it("matches headings to typed projects despite dashes and case, and merges repeats", async () => {
+    const ask = vi.fn().mockResolvedValue({
+      sections: [
+        { heading: "eFPS – Phase 2", bullets: [{ text: "Tested A", children: [] }] },
+        { heading: "EFPS PHASE 2", bullets: [{ text: "Tested B", children: [] }] },
+        { heading: "Extra ✅ work", bullets: [{ text: "Tested C", children: [] }] },
+      ],
+    });
+    const result = await runGenerate(generate({ projects: ["eFPS Phase 2"], finish: true }), ask);
+    expect(result).toEqual({
+      report: {
+        sections: [
+          { heading: "eFPS Phase 2", bullets: [{ text: "Tested A", children: [] }, { text: "Tested B", children: [] }] },
+          { heading: "Extra work", bullets: [{ text: "Tested C", children: [] }] },
         ],
       },
     });

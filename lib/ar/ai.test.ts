@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  applyDraft,
   applyPolish,
+  BODY_TEXT_LIMIT,
+  generateTooLong,
   bulletsForPolish,
   checkPolish,
   cleanText,
@@ -150,5 +153,39 @@ describe("parseGenerateRequest", () => {
   it("rejects no projects and a non-text answer", () => {
     expect(parseGenerateRequest({ ...valid, projects: [] })).toBeNull();
     expect(parseGenerateRequest({ ...valid, turns: [{ question: "Ilan?", answer: 3 }] })).toBeNull();
+  });
+});
+
+describe("applyDraft", () => {
+  const draft = draftToReport({ sections: [{ heading: "eFPS", bullets: [{ text: "Tested the login", children: [] }] }] }, "Intro");
+
+  it("adds to an editor that has only screenshots without losing them", () => {
+    const current: Report = { intro: "", sections: [section("eFPS", [bullet("0-0", "", { images: ["shot"] })], ["top"])] };
+    const out = applyDraft(current, draft, "add");
+    expect(out.sections).toHaveLength(1);
+    expect(out.sections[0].images).toEqual(["top"]);
+    expect(out.sections[0].bullets.map((entry) => entry.images)).toEqual([["shot"], []]);
+    expect(out.sections[0].bullets[1].text).toBe("Tested the login");
+  });
+
+  it("replaces everything but the intro on replace", () => {
+    const current: Report = { intro: "Mine", sections: [section("Old", [bullet("0-0", "x")])] };
+    expect(applyDraft(current, draft, "replace")).toEqual({ intro: "Mine", sections: draft.sections });
+  });
+});
+
+describe("generateTooLong", () => {
+  const request = (text: string) => ({
+    context: { position: "p", project: "q", period: "r", intro: "i" },
+    projects: ["NGP"],
+    notes: [{ project: "NGP", text }],
+    turns: [],
+    finish: false,
+    style: [],
+  });
+
+  it("flags a request the server would refuse", () => {
+    expect(generateTooLong(request("x".repeat(BODY_TEXT_LIMIT)))).toBe(true);
+    expect(generateTooLong(request("short notes"))).toBe(false);
   });
 });
