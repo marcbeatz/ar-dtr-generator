@@ -23,6 +23,12 @@ describe("toAiError", () => {
     expect(error.message).toBe(AI_MESSAGES.busy);
   });
 
+  it("maps an overloaded Gemini to busy", () => {
+    const error = toAiError(new ApiError({ message: "high demand", status: 503 }));
+    expect(error.status).toBe(503);
+    expect(error.message).toBe(AI_MESSAGES.busy);
+  });
+
   it("passes an AiError through", () => {
     const original = new AiError(503, AI_MESSAGES.noKey);
     expect(toAiError(original)).toBe(original);

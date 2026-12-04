@@ -6,12 +6,15 @@ import { DateRangeField, type DateRange } from "@/components/DateRangeField";
 import { arrangeReport, isEmptyReport } from "@/lib/ar/arrange";
 import { docToReport, hydrate, imageIds, reportToDoc } from "@/lib/ar/document";
 import { clearDraft, fingerprint, loadDraft, loadProfile, missingFields, PROFILE_LABELS, saveDraft, saveProfile, type Draft, type Profile } from "@/lib/ar/draft";
+import { applyPolish, type AiContext } from "@/lib/ar/ai";
+import { remaining, spend, type AiKind } from "@/lib/ar/quota";
 import { deleteImagesExcept, loadImage, missingImages, payloadCheck, PAYLOAD_LIMIT } from "@/lib/ar/images";
 import type { Report } from "@/lib/ar/report";
 import type { Period } from "@/lib/dtr/types";
 import { currentHalfMonth, periodFromParts } from "@/lib/period";
 import { DetailsCard } from "./DetailsCard";
 import { Editor, type EditorHandle } from "./Editor";
+import { PolishDialog } from "./PolishDialog";
 import { PreviewPane } from "./PreviewPane";
 
 type Preview = { bytes: Uint8Array; filename: string; fingerprint: string; warnings: string[] };
@@ -36,6 +39,10 @@ function reportImageIds(report: Report) {
   return report.sections.flatMap((section) => [...section.images, ...section.bullets.flatMap((bullet) => bullet.images)]);
 }
 
+function aiContext(profile: Profile, period: string): AiContext {
+  return { position: profile.position, project: profile.project, period };
+}
+
 export function ArEditorPage() {
   const editorRef = useRef<EditorHandle>(null);
   const generateButton = useRef<HTMLButtonElement>(null);
@@ -53,6 +60,9 @@ export function ArEditorPage() {
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
   const [missing, setMissing] = useState<(keyof Profile)[]>([]);
+  const [polishOpen, setPolishOpen] = useState(false);
+  // Bumped after each AI use so the "na lang" counts re-read storage.
+  const [, setQuotaTick] = useState(0);
 
   // Restore the saved details and draft, with screenshots from IndexedDB.
   useEffect(() => {
@@ -111,6 +121,12 @@ export function ArEditorPage() {
   const current = profile ? fingerprint(profile, draft) : "";
   const empty = useMemo(() => isEmptyReport(docToReport(doc)), [doc]);
   const stale = Boolean(preview && preview.fingerprint !== current);
+  const polishLeft = ready ? remaining("polish") : 0;
+
+  function countAiUse(kind: AiKind) {
+    spend(kind);
+    setQuotaTick((tick) => tick + 1);
+  }
 
   function updateProfile(next: Profile) {
     setProfile(next);
@@ -314,18 +330,20 @@ export function ArEditorPage() {
         <Editor ref={editorRef} initial={initialDoc} onChange={setDoc} />
 
         <div className="savebar">
-          <fieldset className="style-choice">
-            <legend>Estilo</legend>
-            <label>
-              <input type="radio" name="ar-style" value="arranged" defaultChecked />
-              Ayos na ayos
-            </label>
-            <label className="is-disabled">
-              <input type="radio" name="ar-style" value="polish" disabled aria-disabled="true" aria-describedby={styleHint} />
-              Ayos + AI pampaganda
-              <span className="badge" id={styleHint}>Malapit na (siguro)</span>
-            </label>
-          </fieldset>
+          <div className="ai-action">
+            <button
+              className="ghost"
+              type="button"
+              disabled={busy || empty || polishLeft === 0}
+              aria-describedby={`${styleHint}-ai`}
+              onClick={() => setPolishOpen(true)}
+            >
+              Pagandahin (AI)
+            </button>
+            <span className="note ai-left" id={`${styleHint}-ai`}>
+              {polishLeft === 0 ? "Ubos na ang 5 ngayong araw. Balik ka bukas." : `${polishLeft} na lang ngayong araw`}
+            </span>
+          </div>
           <div className="savebar-actions">
             <span className="save-state" role="status" aria-live="polite">{saved === "saving" ? "Sine-save…" : "Naka-save"}</span>
             <details className="more">
@@ -350,6 +368,17 @@ export function ArEditorPage() {
           </div>
         ) : null}
       </div>
+
+      {profile ? (
+        <PolishDialog
+          open={polishOpen}
+          report={docToReport(doc)}
+          context={aiContext(profile, period.label)}
+          onClose={() => setPolishOpen(false)}
+          onSpend={() => countAiUse("polish")}
+          onApply={(polished) => editorRef.current?.setReport(applyPolish(docToReport(doc), polished))}
+        />
+      ) : null}
 
       {view === "preview" && preview ? (
         <>

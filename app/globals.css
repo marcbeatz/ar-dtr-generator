@@ -341,6 +341,22 @@ h1.page-title { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-w
 .commit-dialog::backdrop { background: rgba(29, 26, 22, 0.45); }
 .commit-dialog h2 { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-weight: 500; font-size: 1.4rem; margin: 0 0 4px; }
 .commit-dialog textarea { min-height: 220px; }
+.ai-dialog { width: min(760px, calc(100% - 24px)); max-height: calc(100vh - 48px); overflow: auto; }
+.ai-dialog textarea { min-height: 120px; }
+.ai-step { margin: 0 0 4px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.ai-question { font-size: 1.05rem; margin: 8px 0 12px; line-height: 1.45; }
+.ai-notes { display: grid; gap: 12px; }
+.ai-review { margin: 8px 0 0; font-family: "Times New Roman", Times, serif; }
+.ai-review h3 { font-size: 1.02rem; margin: 14px 0 6px; }
+.ai-bullets { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.ai-bullets > li { border: 1px solid var(--line); background: white; padding: 8px 10px; display: grid; gap: 6px; }
+.ai-wording { display: grid; grid-template-columns: 56px 1fr; gap: 8px; }
+.ai-wording p { margin: 0; }
+.ai-wording ul { margin: 4px 0 0; padding-left: 1.2rem; }
+.ai-wording:not(.is-new):has(+ .is-new) { color: var(--muted); }
+.ai-label { font-family: system-ui, sans-serif; font-size: 0.7rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); padding-top: 3px; }
+.ai-action { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.ai-left { margin: 0; font-size: 0.85rem; }
 
 /* AR page */
 .ar-page .panel { margin-top: 0; margin-bottom: 14px; }
@@ -354,10 +370,6 @@ h1.page-title { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-w
 .details .field input:focus, .ar-period input:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
 .ar-period .period-range { margin-top: 0; max-width: 360px; }
 .savebar { position: sticky; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 12px 18px; flex-wrap: wrap; margin-top: 14px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(29, 26, 22, 0.06); }
-.style-choice { display: flex; gap: 6px 18px; align-items: center; flex-wrap: wrap; border: 0; padding: 0; margin: 0; }
-.style-choice legend { float: left; margin-right: 6px; font-size: 0.78rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
-.style-choice label { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
-.style-choice label.is-disabled { color: #a99f91; cursor: not-allowed; }
 .badge { display: inline-block; margin-left: 4px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--paper); color: var(--muted); font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase; }
 .savebar-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .save-state { color: var(--muted); font-size: 0.85rem; min-width: 4.5em; }
