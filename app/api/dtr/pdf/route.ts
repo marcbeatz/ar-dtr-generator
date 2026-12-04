@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   const file = form.get("file");
   const payload = form.get("payload");
   if (typeof payload !== "string") {
-    return Response.json({ error: "The filled record is required." }, { status: 400 });
+    return Response.json({ error: "Kailangan ang napunong record." }, { status: 400 });
   }
   try {
     const body = JSON.parse(payload) as {
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not build the Daily Time Record.";
+    const message = error instanceof Error ? error.message : "Hindi mabuo ang Daily Time Record.";
     return Response.json({ error: message }, { status: 422 });
   }
 }

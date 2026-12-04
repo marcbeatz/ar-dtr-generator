@@ -117,11 +117,11 @@ export function Editor({ ref, initial, onChange }: Props) {
       }),
       Screenshot,
       DepthLimit,
-      Placeholder.configure({ placeholder: "Add a section like eFPS, then list what you did." }),
+      Placeholder.configure({ placeholder: "Maglagay ng section tulad ng eFPS, tapos ilista ang mga ginawa mo. Kahit 'yung maliliit." }),
     ],
     content: initial ?? undefined,
     editorProps: {
-      attributes: { class: "editor-body", "aria-label": "Accomplishments", "aria-multiline": "true", role: "textbox" },
+      attributes: { class: "editor-body", "aria-label": "Mga nagawa", "aria-multiline": "true", role: "textbox" },
       handlePaste: (_view, event) => {
         const data = event.clipboardData;
         const files = imagesFrom(data?.files);
@@ -175,7 +175,7 @@ export function Editor({ ref, initial, onChange }: Props) {
     const count = foreignImageCount(html);
     if (count) {
       setProblem(
-        `${count === 1 ? "An image" : `${count} images`} copied from another page can't be kept. Save ${count === 1 ? "it" : "them"} as a file and add with Image.`,
+        `${count === 1 ? "Ang larawang" : `Ang ${count} larawang`} kinopya mula sa ibang page ay hindi maitatabi. I-save muna bilang file tapos idagdag gamit ang Larawan.`,
       );
     }
   }
@@ -187,7 +187,7 @@ export function Editor({ ref, initial, onChange }: Props) {
   async function addImages(files: File[], position?: number) {
     if (!editor) return;
     setProblem("");
-    setStatus(files.length > 1 ? `Adding ${files.length} images…` : "Adding image…");
+    setStatus(files.length > 1 ? `Idinadagdag ang ${files.length} larawan…` : "Idinadagdag ang larawan…");
     const rejected: string[] = [];
     let at = position;
     for (const file of files) {
@@ -204,7 +204,7 @@ export function Editor({ ref, initial, onChange }: Props) {
       }
     }
     setStatus("");
-    if (rejected.length) setProblem(`Couldn't add ${rejected.join(", ")}. Use PNG, JPEG or WebP images (iPhone HEIC photos need converting first).`);
+    if (rejected.length) setProblem(`Hindi maidagdag ang ${rejected.join(", ")}. PNG, JPEG o WebP lang ang tanggap (ang HEIC ng iPhone, i-convert muna, sosyal kasi).`);
   }
 
   function insertSection(section: ReportSection, mode: "replace" | "add") {
@@ -236,7 +236,7 @@ export function Editor({ ref, initial, onChange }: Props) {
       <div
         className="toolbar"
         role="toolbar"
-        aria-label="Formatting"
+        aria-label="Pag-format"
         ref={toolbar}
         onKeyDown={onToolbarKey}
         // A mouse click on a tool keeps focus and the selection in the text, so
@@ -245,31 +245,31 @@ export function Editor({ ref, initial, onChange }: Props) {
           if ((event.target as HTMLElement).closest("button")) event.preventDefault();
         }}
       >
-        <button type="button" aria-label="Section heading" title={`Section heading (${MOD}${ALT}2)`} aria-pressed={state?.heading ?? false} onClick={() => run((chain) => chain.toggleHeading({ level: 2 }))}>
+        <button type="button" aria-label="Heading ng section" title={`Heading ng section (${MOD}${ALT}2)`} aria-pressed={state?.heading ?? false} onClick={() => run((chain) => chain.toggleHeading({ level: 2 }))}>
           H
         </button>
-        <button type="button" aria-label="Bullet list" title={`Bullet list (${MOD}${SHIFT}8)`} aria-pressed={state?.list ?? false} onClick={() => run((chain) => chain.toggleBulletList())}>
-          • List
+        <button type="button" aria-label="Listahan" title={`Listahan (${MOD}${SHIFT}8)`} aria-pressed={state?.list ?? false} onClick={() => run((chain) => chain.toggleBulletList())}>
+          • Listahan
         </button>
-        <button type="button" aria-label="Indent" title="Indent (Tab)" disabled={!state?.canIndent} onClick={() => run((chain) => chain.sinkListItem("listItem"))}>
-          Indent
+        <button type="button" aria-label="Usog pakanan" title="Usog pakanan (Tab)" disabled={!state?.canIndent} onClick={() => run((chain) => chain.sinkListItem("listItem"))}>
+          Usog →
         </button>
-        <button type="button" aria-label="Outdent" title={`Outdent (${SHIFT}Tab)`} disabled={!state?.canOutdent} onClick={() => run((chain) => chain.liftListItem("listItem"))}>
-          Outdent
-        </button>
-        <span className="toolbar-gap" aria-hidden="true" />
-        <button type="button" aria-label="Add images" title="Add images (or paste / drop them)" onClick={() => fileInput.current?.click()}>
-          Image
-        </button>
-        <button type="button" aria-label="Paste commits" title="Paste commits from Notes" onClick={() => setCommitsOpen(true)}>
-          Paste commits
+        <button type="button" aria-label="Usog pakaliwa" title={`Usog pakaliwa (${SHIFT}Tab)`} disabled={!state?.canOutdent} onClick={() => run((chain) => chain.liftListItem("listItem"))}>
+          ← Usog
         </button>
         <span className="toolbar-gap" aria-hidden="true" />
-        <button type="button" aria-label="Undo" title={`Undo (${MOD}Z)`} disabled={!state?.canUndo} onClick={() => run((chain) => chain.undo())}>
-          Undo
+        <button type="button" aria-label="Magdagdag ng larawan" title="Magdagdag ng larawan (o i-paste / i-drop dito)" onClick={() => fileInput.current?.click()}>
+          Larawan
         </button>
-        <button type="button" aria-label="Redo" title={`Redo (${MOD}${SHIFT}Z)`} disabled={!state?.canRedo} onClick={() => run((chain) => chain.redo())}>
-          Redo
+        <button type="button" aria-label="I-paste ang commits" title="I-paste ang commits mula sa Notes" onClick={() => setCommitsOpen(true)}>
+          I-paste ang commits
+        </button>
+        <span className="toolbar-gap" aria-hidden="true" />
+        <button type="button" aria-label="Bawiin" title={`Bawiin (${MOD}Z)`} disabled={!state?.canUndo} onClick={() => run((chain) => chain.undo())}>
+          Bawiin
+        </button>
+        <button type="button" aria-label="Ibalik" title={`Ibalik (${MOD}${SHIFT}Z)`} disabled={!state?.canRedo} onClick={() => run((chain) => chain.redo())}>
+          Ibalik
         </button>
       </div>
       <input

@@ -37,7 +37,7 @@ export function CommitDialog({ open, existingHeadings, onClose, onInsert }: Prop
   function submit(mode: "replace" | "add") {
     const section = sectionFromCommits(commits, heading);
     if (!section.bullets.length) {
-      setError("No commits found. Paste at least one commit subject.");
+      setError("Walang commit na nakita. Mag-paste ng kahit isang commit subject. Nagtrabaho ka naman siguro?");
       return;
     }
     window.localStorage.setItem(PROJECT_KEY, heading);
@@ -55,10 +55,10 @@ export function CommitDialog({ open, existingHeadings, onClose, onInsert }: Prop
           submit(existing ? "replace" : "add");
         }}
       >
-        <h2 id={titleId}>Paste commits from Notes</h2>
-        <p className="note">Each subject becomes a bullet and its body lines become sub-bullets.</p>
+        <h2 id={titleId}>I-paste ang commits mula sa Notes</h2>
+        <p className="note">Bawat subject ay magiging bullet, at ang body lines ay magiging sub-bullet. Ang dami mo palang nagawa!</p>
         <label className="field">
-          <span>Project heading</span>
+          <span>Heading ng project</span>
           <input value={project} placeholder="eFPS" onChange={(event) => setProject(event.target.value)} />
         </label>
         <label className="field" style={{ marginTop: 12 }}>
@@ -77,13 +77,13 @@ export function CommitDialog({ open, existingHeadings, onClose, onInsert }: Prop
         <div className="actions">
           {existing ? (
             <>
-              <button className="primary" type="submit">Replace {existing} bullets</button>
-              <button className="ghost" type="button" onClick={() => submit("add")}>Add to {existing}</button>
+              <button className="primary" type="submit">Palitan ang bullets ng {existing}</button>
+              <button className="ghost" type="button" onClick={() => submit("add")}>Idagdag sa {existing}</button>
             </>
           ) : (
-            <button className="primary" type="submit">Insert section</button>
+            <button className="primary" type="submit">Ipasok ang section</button>
           )}
-          <button className="ghost" type="button" onClick={onClose}>Cancel</button>
+          <button className="ghost" type="button" onClick={onClose}>Huwag na lang</button>
         </div>
       </form>
     </dialog>

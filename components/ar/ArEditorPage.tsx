@@ -127,7 +127,7 @@ export function ArEditorPage() {
     if (!profile.name.trim()) {
       setMissingName(true);
       setDetailsOpen(true);
-      setError("Add your name in Your details first.");
+      setError("Ilagay muna ang pangalan mo sa Mga detalye mo. Sino ka ba talaga?");
       return;
     }
     setBusy(true);
@@ -142,7 +142,7 @@ export function ArEditorPage() {
       }
       const missing = missingImages(report, new Set(blobs.keys()));
       if (missing.length) {
-        warnings.push(`${missing.length} screenshot${missing.length === 1 ? "" : "s"} couldn't be found in this browser and ${missing.length === 1 ? "was" : "were"} left out.`);
+        warnings.push(`${missing.length} screenshot ang hindi mahanap sa browser na 'to kaya hindi isinama. Nag-ghost.`);
       }
       const payload = JSON.stringify({
         name: profile.name,
@@ -159,7 +159,7 @@ export function ArEditorPage() {
       const check = payloadCheck([...blobs.values()].map((blob) => blob.size), payload.length);
       if (!check.ok) {
         setError(
-          `Screenshots total ${megabytes(check.totalBytes)} MB; the limit is ${megabytes(PAYLOAD_LIMIT)} MB. Remove about ${check.removeCount} of the largest.`,
+          `${megabytes(check.totalBytes)} MB lahat ng screenshots; ${megabytes(PAYLOAD_LIMIT)} MB lang ang kaya. Magbawas ng mga ${check.removeCount} sa pinakamalalaki. Diet muna tayo.`,
         );
         return;
       }
@@ -169,7 +169,7 @@ export function ArEditorPage() {
       const response = await fetch("/api/ar/pdf", { method: "POST", body });
       if (!response.ok) {
         const json = (await response.json().catch(() => ({}))) as { error?: string };
-        setError(json.error ?? "Could not build the preview.");
+        setError(json.error ?? "Hindi mabuo ang preview.");
         return;
       }
       const header = response.headers.get("Content-Disposition") ?? "";
@@ -182,7 +182,7 @@ export function ArEditorPage() {
       });
       setView("preview");
     } catch {
-      setError("Could not reach the server. Check your connection and try again.");
+      setError("Hindi maabot ang server. Baka nag-loloko na naman ang WiFi. Tingnan ang internet mo at subukan ulit.");
     } finally {
       setBusy(false);
     }
@@ -214,7 +214,7 @@ export function ArEditorPage() {
   }, [view]);
 
   async function startOver() {
-    if (!window.confirm("Start a new AR? This clears the editor but keeps your details.")) return;
+    if (!window.confirm("Bagong AR? Mabubura ang laman ng editor pero maiiwan ang mga detalye mo. Sigurado ka na ba?")) return;
     clearDraft();
     await deleteImagesExcept(new Set()).catch(() => undefined);
     editorRef.current?.setDoc(EMPTY_DOC);
@@ -233,7 +233,7 @@ export function ArEditorPage() {
       const response = await fetch("/api/ar/parse", { method: "POST", body });
       const json = (await response.json()) as Parsed;
       if (!response.ok) {
-        setError(json.error ?? "Could not read that file.");
+        setError(json.error ?? "Hindi ko mabasa ang file na 'yan.");
         return;
       }
       updateProfile({
@@ -260,7 +260,7 @@ export function ArEditorPage() {
         );
       }
     } catch {
-      setError("Could not read that file.");
+      setError("Hindi ko mabasa ang file na 'yan.");
     } finally {
       setImporting(false);
     }
@@ -270,7 +270,7 @@ export function ArEditorPage() {
     return (
       <main>
         <h1 className="page-title">Accomplishment Report</h1>
-        <p className="note" role="status">Loading your draft…</p>
+        <p className="note" role="status">Kinukuha ang draft mo…</p>
       </main>
     );
   }
@@ -278,7 +278,7 @@ export function ArEditorPage() {
   return (
     <main className="ar-page">
       <h1 className="page-title">Accomplishment Report</h1>
-      <p className="lede">Write what you did, add screenshots where they belong, then preview the finished report before downloading it.</p>
+      <p className="lede">Isulat ang mga ginawa mo (oo, pati 'yung meeting na puwede namang email na lang), lagyan ng screenshots, tapos silipin muna bago i-download.</p>
 
       <DetailsCard
         profile={profile}
@@ -294,7 +294,7 @@ export function ArEditorPage() {
         <div className="panel ar-period">
           <DateRangeField
             className="period-range"
-            label="Period"
+            label="Cutoff"
             required
             navigateMonths
             year={period.year}
@@ -309,38 +309,38 @@ export function ArEditorPage() {
 
         <div className="savebar">
           <fieldset className="style-choice">
-            <legend>Style</legend>
+            <legend>Estilo</legend>
             <label>
               <input type="radio" name="ar-style" value="arranged" defaultChecked />
-              Arranged
+              Ayos na ayos
             </label>
             <label className="is-disabled">
               <input type="radio" name="ar-style" value="polish" disabled aria-disabled="true" aria-describedby={styleHint} />
-              Arranged + AI polish
-              <span className="badge" id={styleHint}>Coming soon</span>
+              Ayos + AI pampaganda
+              <span className="badge" id={styleHint}>Malapit na (siguro)</span>
             </label>
           </fieldset>
           <div className="savebar-actions">
-            <span className="save-state" role="status" aria-live="polite">{saved === "saving" ? "Saving…" : "Saved"}</span>
+            <span className="save-state" role="status" aria-live="polite">{saved === "saving" ? "Sine-save…" : "Naka-save"}</span>
             <details className="more">
-              <summary>More</summary>
+              <summary>Iba pa</summary>
               <div className="more-menu">
-                <button className="ghost" type="button" onClick={startOver}>New AR</button>
+                <button className="ghost" type="button" onClick={startOver}>Bagong AR</button>
               </div>
             </details>
             {preview ? (
-              <button className="ghost" type="button" onClick={() => setView("preview")}>View last preview</button>
+              <button className="ghost" type="button" onClick={() => setView("preview")}>Tingnan ang huling silip</button>
             ) : null}
             <button ref={generateButton} className="primary" type="button" disabled={busy || empty} aria-describedby={empty ? `${styleHint}-empty` : undefined} onClick={generate}>
-              {busy ? "Building preview…" : "Generate preview"}
+              {busy ? "Binubuo ang silip…" : "Silipin muna"}
             </button>
           </div>
         </div>
-        {empty ? <p className="note savebar-note" id={`${styleHint}-empty`}>Add at least one bullet first.</p> : null}
+        {empty ? <p className="note savebar-note" id={`${styleHint}-empty`}>Maglagay muna ng kahit isang bullet. Kahit isa lang, promise.</p> : null}
         {error ? (
           <div className="error-row" role="alert">
             <p className="error">{error}</p>
-            {!missingName ? <button className="ghost" type="button" onClick={generate} disabled={busy}>Try again</button> : null}
+            {!missingName ? <button className="ghost" type="button" onClick={generate} disabled={busy}>Subukan ulit</button> : null}
           </div>
         ) : null}
       </div>

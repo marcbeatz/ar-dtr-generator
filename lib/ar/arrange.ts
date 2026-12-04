@@ -15,7 +15,7 @@ export function arrangeReport(report: Report, defaults: { intro: string }): { re
     const chars = unprintable(text);
     if (!chars.length) return;
     const sample = text.length > 40 ? `${text.slice(0, 40)}…` : text;
-    warnings.push(`Can't print ${chars.join(" ")} in "${sample}"; they will be left out.`);
+    warnings.push(`Hindi kayang i-print ang ${chars.join(" ")} sa "${sample}", kaya tatanggalin na lang sila. Sorry na.`);
   };
 
   const intro = tidy(report.intro) || tidy(defaults.intro);

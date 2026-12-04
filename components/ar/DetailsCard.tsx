@@ -14,13 +14,13 @@ type Props = {
 };
 
 const FIELDS: { key: keyof Profile; label: string; placeholder: string; autoComplete?: string }[] = [
-  { key: "name", label: "Name", placeholder: "Marc Louie J. Asoy", autoComplete: "name" },
-  { key: "position", label: "Position / SG", placeholder: "ITO II / SG 22" },
-  { key: "project", label: "Project", placeholder: "National Government Portal" },
+  { key: "name", label: "Pangalan", placeholder: "Marc Louie J. Asoy", autoComplete: "name" },
+  { key: "position", label: "Posisyon / SG", placeholder: "ITO II / SG 22" },
+  { key: "project", label: "Proyekto", placeholder: "National Government Portal" },
   { key: "bureau", label: "Bureau", placeholder: "Government Digital Transformation Bureau" },
-  { key: "submittedTitle", label: "Your title (signature)", placeholder: "Information Technology Officer II", autoComplete: "organization-title" },
-  { key: "approvedName", label: "Approved by", placeholder: "Ahmed Genesis F. Simon" },
-  { key: "approvedTitle", label: "Approver's title", placeholder: "Supervising Director, NGP" },
+  { key: "submittedTitle", label: "Titulo mo (sa pirma)", placeholder: "Information Technology Officer II", autoComplete: "organization-title" },
+  { key: "approvedName", label: "Inaprubahan ni", placeholder: "Ahmed Genesis F. Simon" },
+  { key: "approvedTitle", label: "Titulo ng mag-aapruba", placeholder: "Supervising Director, NGP" },
 ];
 
 export function DetailsCard({ profile, open, importing, missingName, onOpen, onChange, onImport }: Props) {
@@ -31,14 +31,14 @@ export function DetailsCard({ profile, open, importing, missingName, onOpen, onC
   return (
     <section className="panel details" aria-labelledby={`${panelId}-title`}>
       <div className="details-head">
-        <h2 id={`${panelId}-title`}>Your details</h2>
-        {!open ? <p className="details-summary">{summary || "Not filled in yet"}</p> : null}
+        <h2 id={`${panelId}-title`}>Mga detalye mo</h2>
+        {!open ? <p className="details-summary">{summary || "Wala pang laman, parang wallet bago mag-sweldo"}</p> : null}
         <button className="ghost" type="button" aria-expanded={open} aria-controls={panelId} onClick={() => onOpen(!open)}>
-          {open ? "Done" : "Edit"}
+          {open ? "Tapos na" : "I-edit"}
         </button>
       </div>
       <div id={panelId} hidden={!open}>
-        <p className="note">Saved in this browser, so you only type them once. The signature boxes stay blank for signing.</p>
+        <p className="note">Naka-save sa browser na 'to, kaya isang beses mo lang ita-type. Blangko ang pirma, ikaw na bahala doon.</p>
         <div className="details-grid">
           {FIELDS.map((field) => (
             <label key={field.key} className={`field${field.key === "name" && missingName ? " invalid" : ""}`}>
@@ -53,15 +53,15 @@ export function DetailsCard({ profile, open, importing, missingName, onOpen, onC
             </label>
           ))}
           <label className="field details-wide">
-            <span>Opening line</span>
+            <span>Pambungad na linya</span>
             <input value={profile.intro} onChange={(event) => onChange({ ...profile, intro: event.target.value })} />
           </label>
         </div>
         <div className="actions">
           <button className="ghost" type="button" disabled={importing} onClick={() => importInput.current?.click()}>
-            {importing ? "Reading…" : "Import from a previous AR"}
+            {importing ? "Binabasa…" : "Kunin mula sa lumang AR"}
           </button>
-          <span className="note" style={{ margin: 0 }}>Fills these details from an old AR PDF or photo.</span>
+          <span className="note" style={{ margin: 0 }}>Pupunuin ang mga detalye mula sa lumang AR na PDF o litrato. Recycle is life.</span>
           <input
             ref={importInput}
             className="visually-hidden"

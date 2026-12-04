@@ -7,7 +7,7 @@ export default function SiteLayout({ children }: { children: React.ReactNode }) 
       <div className="shell">
         <header className="top">
           <Link className="brand" href="/">AR / DTR</Link>
-          <span>Files stay on this computer</span>
+          <span>Dito lang sa computer mo, walang chismis na lalabas</span>
         </header>
         {children}
       </div>

@@ -20,12 +20,12 @@ async function asPng(file: File) {
 
 export async function POST(request: Request) {
   if (Number(request.headers.get("content-length") ?? 0) > BODY_LIMIT) {
-    return Response.json({ error: "The images are too large to send. Remove some and try again." }, { status: 413 });
+    return Response.json({ error: "Masyadong mabigat ang mga larawan. Magbawas tapos subukan ulit." }, { status: 413 });
   }
   const form = await request.formData();
   const payload = form.get("payload");
   if (typeof payload !== "string") {
-    return Response.json({ error: "The report is missing. Generate the preview again." }, { status: 400 });
+    return Response.json({ error: "Nawawala ang report. Silipin ulit." }, { status: 400 });
   }
   try {
     const { report, ...people } = JSON.parse(payload) as Payload;
@@ -51,7 +51,7 @@ export async function POST(request: Request) {
       },
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Could not build the accomplishment report.";
+    const message = error instanceof Error ? error.message : "Hindi mabuo ang accomplishment report.";
     return Response.json({ error: message }, { status: 422 });
   }
 }

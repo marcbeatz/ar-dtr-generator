@@ -33,20 +33,20 @@ export function missingImages(report: Report, available: Set<string>): string[] 
 
 // Browser only: shrinks a screenshot so many of them fit under the upload limit.
 export async function compressImage(file: File): Promise<Blob> {
-  if (!ACCEPTED.includes(file.type)) throw new Error("Use a PNG, JPEG or WebP image.");
+  if (!ACCEPTED.includes(file.type)) throw new Error("PNG, JPEG o WebP lang ang puwede.");
   const bitmap = await createImageBitmap(file);
   const size = fitWithin(bitmap.width, bitmap.height, MAX_EDGE);
   const canvas = document.createElement("canvas");
   canvas.width = size.width;
   canvas.height = size.height;
   const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser can't process images.");
+  if (!context) throw new Error("Hindi kaya ng browser na 'to mag-process ng larawan.");
   context.fillStyle = "#fff";
   context.fillRect(0, 0, size.width, size.height);
   context.drawImage(bitmap, 0, 0, size.width, size.height);
   bitmap.close();
   return new Promise((resolve, reject) =>
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Could not read that image."))), "image/jpeg", JPEG_QUALITY),
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("Hindi mabasa ang larawang 'yan."))), "image/jpeg", JPEG_QUALITY),
   );
 }
 

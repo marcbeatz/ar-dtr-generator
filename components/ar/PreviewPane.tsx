@@ -55,7 +55,7 @@ export function PreviewPane({ bytes, warnings, stale, busy, onBack, onDownload, 
           canvas.width = viewport.width;
           canvas.height = viewport.height;
           canvas.setAttribute("role", "img");
-          canvas.setAttribute("aria-label", `Page ${number} of ${doc.numPages}`);
+          canvas.setAttribute("aria-label", `Pahina ${number} ng ${doc.numPages}`);
           host.appendChild(canvas);
           const context = canvas.getContext("2d");
           if (context) await page.render({ canvasContext: context, viewport }).promise;
@@ -73,26 +73,26 @@ export function PreviewPane({ bytes, warnings, stale, busy, onBack, onDownload, 
   return (
     <section className="preview-pane" aria-labelledby="preview-title" aria-busy={busy}>
       <div className="preview-bar">
-        <button className="ghost" type="button" onClick={onBack}>← Back to edit</button>
+        <button className="ghost" type="button" onClick={onBack}>← Balik sa pag-edit</button>
         <h2 id="preview-title" ref={heading} tabIndex={-1}>
-          Preview{pageCount ? <span className="preview-count"> · {pageCount} {pageCount === 1 ? "page" : "pages"}</span> : null}
+          Silip{pageCount ? <span className="preview-count"> · {pageCount} pahina</span> : null}
         </h2>
         {stale ? (
           <button className="primary" type="button" disabled={busy} onClick={onRegenerate}>
-            {busy ? "Building preview…" : "Regenerate preview"}
+            {busy ? "Binubuo ang silip…" : "Silipin ulit"}
           </button>
         ) : (
-          <button className="primary" type="button" onClick={onDownload}>Download PDF</button>
+          <button className="primary" type="button" onClick={onDownload}>I-download ang PDF</button>
         )}
       </div>
-      {stale ? <p className="stale" role="status">Edited since this preview. Regenerate it to download the latest version.</p> : null}
+      {stale ? <p className="stale" role="status">May binago ka mula noong silip na 'to. Silipin ulit para ma-download ang pinakabago.</p> : null}
       {warnings.length ? (
-        <ul className="preview-warnings" aria-label="Things to check">
+        <ul className="preview-warnings" aria-label="Mga dapat tingnan">
           {warnings.map((warning) => <li key={warning}>{warning}</li>)}
         </ul>
       ) : null}
       {failed ? (
-        <p className="error" role="alert">This browser couldn&apos;t show the preview. You can still download the PDF and open it.</p>
+        <p className="error" role="alert">Hindi kayang ipakita ng browser na &apos;to ang silip. Puwede mo pa ring i-download at buksan ang PDF.</p>
       ) : null}
       <div className="preview-pages" ref={pagesRef} />
     </section>

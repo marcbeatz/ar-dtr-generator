@@ -94,7 +94,7 @@ async function readArImage(bytes: Buffer): Promise<ArDocument> {
   });
   const text = result.data.text.replace(/[ \t]+/g, " ");
   const name = text.match(/NAME:\s*(.+?)(?:\n|POSITION)/i)?.[1]?.trim() ?? "";
-  if (!name) throw new Error("Could not read the NAME line on this accomplishment report.");
+  if (!name) throw new Error("Hindi mabasa ang linyang NAME sa accomplishment report na 'to.");
   const position = text.match(/POSITION\/SG:\s*(.+)/i)?.[1]?.trim() ?? "";
   const project = text.match(/PROJECT:\s*(.+?)(?:\n|BUREAU)/i)?.[1]?.trim() ?? "";
   const bureau = text.match(/BUREAU:\s*(.+)/i)?.[1]?.trim() ?? "";
@@ -229,7 +229,7 @@ export async function readAr(bytes: Buffer): Promise<ArDocument> {
   const submitted = columnValue(signature, "submitted by");
   const approved = columnValue(signature, "approved by");
   const name = cleanField(nameMatch?.[1] ?? "");
-  if (!name) throw new Error("Could not read the NAME line on this accomplishment report.");
+  if (!name) throw new Error("Hindi mabasa ang linyang NAME sa accomplishment report na 'to.");
 
   return {
     name,

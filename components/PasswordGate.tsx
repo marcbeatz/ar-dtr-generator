@@ -41,7 +41,7 @@ export function PasswordGate({ nextPath }: { nextPath: string }) {
         </label>
         {error ? <p className='error'>{error}</p> : null}
         <button className='primary' type='submit' disabled={pending}>
-          Continue
+          Tuloy po
         </button>
       </form>
     </main>
