@@ -19,8 +19,36 @@ export type Profile = {
 
 export type Draft = { doc: JSONContent; period: Period };
 
+/** Pre-filled for everyone; still editable. */
+const DEFAULTS: Profile = {
+  name: "",
+  position: "ITO II / SG 22",
+  project: "National Government Portal",
+  bureau: "Government Digital Transformation Bureau",
+  submittedTitle: "",
+  approvedName: "Ahmed Genesis F. Simon",
+  approvedTitle: "Supervising Director, NGP",
+  intro: DEFAULT_INTRO,
+};
+
+export const PROFILE_LABELS: Record<keyof Profile, string> = {
+  name: "Pangalan",
+  position: "Posisyon / SG",
+  project: "Proyekto",
+  bureau: "Bureau",
+  submittedTitle: "Titulo mo (sa pirma)",
+  approvedName: "Inaprubahan ni",
+  approvedTitle: "Titulo ng mag-aapruba",
+  intro: "Pambungad na linya",
+};
+
 export function emptyProfile(): Profile {
-  return { name: "", position: "", project: "", bureau: "", submittedTitle: "", approvedName: "", approvedTitle: "", intro: DEFAULT_INTRO };
+  return { ...DEFAULTS };
+}
+
+/** Every field is required; returns the blank ones in form order. */
+export function missingFields(profile: Profile): (keyof Profile)[] {
+  return (Object.keys(PROFILE_LABELS) as (keyof Profile)[]).filter((key) => !profile[key].trim());
 }
 
 function read<T>(key: string): T | null {
@@ -41,7 +69,13 @@ function write(key: string, value: unknown) {
 }
 
 export function loadProfile(): Profile {
-  return { ...emptyProfile(), ...(read<Partial<Profile>>(PROFILE_KEY) ?? {}) };
+  const stored = read<Partial<Profile>>(PROFILE_KEY) ?? {};
+  const profile = emptyProfile();
+  for (const key of Object.keys(profile) as (keyof Profile)[]) {
+    const value = stored[key];
+    if (typeof value === "string" && value.trim()) profile[key] = value;
+  }
+  return profile;
 }
 
 export function saveProfile(profile: Profile): void {

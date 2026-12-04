@@ -74,14 +74,16 @@ export async function readLetterhead(bytes: Buffer, mime: string): Promise<Lette
   const left = vertical.left / pixelScale;
   const right = vertical.right / pixelScale;
 
-  const pageNumber = items.find((item) => /Monthly AR/i.test(item.str));
-  if (pageNumber) {
-    const context = canvas.getContext("2d");
-    const data = context.getImageData(0, 0, canvas.width, canvas.height);
-    const x0 = Math.max(0, Math.floor((pageNumber.transform[4] - 4) * pixelScale));
-    const x1 = Math.min(canvas.width, Math.ceil((pageNumber.transform[4] + 130) * pixelScale));
-    const y0 = Math.max(0, Math.floor((pageHeight - pageNumber.transform[5] - 12) * pixelScale));
-    const y1 = Math.min(canvas.height, Math.ceil((pageHeight - pageNumber.transform[5] + 4) * pixelScale));
+  // The page number and the table's top and bottom borders are drawn by the
+  // PDF itself, so they are wiped from the letterhead. A border left in the
+  // header would show inside the taller box on later pages.
+  const context = canvas.getContext("2d");
+  const data = context.getImageData(0, 0, canvas.width, canvas.height);
+  const blank = (left: number, right: number, from: number, to: number) => {
+    const x0 = Math.max(0, Math.floor(left * pixelScale));
+    const x1 = Math.min(canvas.width, Math.ceil(right * pixelScale));
+    const y0 = Math.max(0, Math.floor(from * pixelScale));
+    const y1 = Math.min(canvas.height, Math.ceil(to * pixelScale));
     for (let y = y0; y < y1; y += 1) {
       for (let x = x0; x < x1; x += 1) {
         const index = (y * canvas.width + x) * 4;
@@ -90,8 +92,16 @@ export async function readLetterhead(bytes: Buffer, mime: string): Promise<Lette
         data.data[index + 2] = 255;
       }
     }
-    context.putImageData(data, 0, 0);
+  };
+  const pageNumber = items.find((item) => /Monthly AR/i.test(item.str));
+  if (pageNumber) {
+    const x = pageNumber.transform[4];
+    const baseline = pageHeight - pageNumber.transform[5];
+    blank(x - 4, x + 130, baseline - 12, baseline + 4);
   }
+  blank(0, pageWidth, top - 1, top + 1);
+  blank(0, pageWidth, bottom - 1, bottom + 1);
+  context.putImageData(data, 0, 0);
 
   const headerPx = Math.max(8, Math.round(top * pixelScale));
   const footerStart = Math.round(bottom * pixelScale);

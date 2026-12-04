@@ -114,6 +114,7 @@ h1.page-title { font-family: "Iowan Old Style", Palatino, Georgia, serif; font-w
 .sheet .field input, .sheet .field select { width: 100%; background: white; }
 .sheet .field input:focus, .sheet .field select:focus { outline: 2px solid var(--blue); outline-offset: 1px; border-color: var(--blue); }
 .field.invalid input, .field.invalid select { border-color: var(--danger); }
+.field input::placeholder, textarea::placeholder { color: #c4bcb0; opacity: 1; }
 .req::after { content: " *"; color: var(--danger); }
 .period-range { margin-top: 12px; }
 .range-field { position: relative; min-width: 0; }

@@ -1,5 +1,5 @@
 import { PDFDocument, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
-import { embedSerif } from "../fonts";
+import { embedArial, embedQuattrocento, embedSerif } from "../fonts";
 import type { Letterhead } from "./letterhead";
 import { loadTemplate } from "./template";
 import { plain } from "./text";
@@ -22,228 +22,280 @@ export type ArPdfInput = {
   approvedTitle: string;
 };
 
-type Block =
-  | { kind: "intro" | "heading" | "parent" | "child"; text: string; height: number }
-  | { kind: "image"; image: PDFImage; height: number; width: number };
+type TextKind = "intro" | "heading" | "parent" | "child";
 
-const BLUE = rgb(0.12, 0.27, 0.55);
-const INK = rgb(0.08, 0.08, 0.08);
+type Block =
+  | { kind: TextKind; lines: string[]; keepWithNext: boolean }
+  | { kind: "image"; image: PDFImage; x: number; width: number; height: number; keepWithNext: boolean };
+
+type Fonts = {
+  regular: PDFFont;
+  bold: PDFFont;
+  italic: PDFFont;
+  arialBold: PDFFont;
+  arialItalic: PDFFont;
+  footer: PDFFont;
+  footerBold: PDFFont;
+};
+
+const PAGE_WIDTH = 612;
+const PAGE_HEIGHT = 792;
+const INK = rgb(0, 0, 0);
+const FOOTER_BLUE = rgb(47 / 255, 84 / 255, 150 / 255);
+
+// Every number below is in points from the top of the page, measured from
+// the Google Docs AR this layout copies.
+const BOX_LEFT = 50.5;
+const BOX_RIGHT = 558.5;
+const RULE = 1;
+const DIVIDER = 276.5;
+const FIRST_TOP = 167.5;
+const NEXT_TOP = 152.5;
+const PAGE_BOTTOM = 700.5;
+const LAST_BOTTOM = 692.5;
+const SIGNATURE_HEIGHT = 83;
+const CELL_PAD = 5;
+const LEFT_TEXT = 56.3;
+const RIGHT_TEXT = 282.8;
+const BODY_LEFT = 55.5;
+const BODY_RIGHT = BOX_RIGHT - CELL_PAD;
+const BULLET = 69;
+const BULLET_TEXT = 87;
+const CHILD_BULLET = 105;
+const CHILD_TEXT = 123;
+const LINE = 12.7;
+const DESCENT = 3;
+const IMAGE_MAX = 161;
+const META_BOTTOM = 262.5;
+
+const SIZE: Record<TextKind, number> = { intro: 12, heading: 11, parent: 11, child: 11 };
+const INDENT: Record<TextKind, number> = { intro: BODY_LEFT, heading: BODY_LEFT, parent: BULLET_TEXT, child: CHILD_TEXT };
 
 export async function buildArPdf(input: ArPdfInput, letterhead?: Letterhead) {
   const frame = letterhead ?? (await loadTemplate());
   const pdf = await PDFDocument.create();
-  const regular = await embedSerif(pdf);
-  const bold = await embedSerif(pdf, true);
+  const fonts: Fonts = {
+    regular: await embedSerif(pdf),
+    bold: await embedSerif(pdf, "bold"),
+    italic: await embedSerif(pdf, "italic"),
+    arialBold: await embedArial(pdf, "bold"),
+    arialItalic: await embedArial(pdf, "italic"),
+    footer: await embedQuattrocento(pdf),
+    footerBold: await embedQuattrocento(pdf, true),
+  };
   const headerImage = await pdf.embedPng(frame.header);
   const footerImage = await pdf.embedPng(frame.footer);
-  const pageWidth = 612;
-  const pageHeight = 792;
-  const contentWidth = frame.right - frame.left - 28;
-  const blocks = await measure(pdf, input, regular, bold, contentWidth);
-  const metaHeight = 120;
-  const signatureHeight = 78;
-  const firstRoom = frame.bottom - frame.top - metaHeight - 16;
-  const nextRoom = frame.bottom - frame.top - 24;
-  const pages: Block[][] = [];
-  let room = firstRoom;
-  let bucket: Block[] = [];
-  for (const block of blocks) {
-    if (bucket.length && block.height > room) {
-      pages.push(bucket);
-      bucket = [];
-      room = nextRoom;
-    }
-    bucket.push(block);
-    room -= block.height;
-  }
-  if (bucket.length) pages.push(bucket);
-  if (!pages.length) pages.push([]);
+  const pages = paginate(await measure(pdf, input, fonts));
 
-  const lastIndex = pages.length - 1;
-  const lastRoom = lastIndex === 0 ? firstRoom : nextRoom;
-  const overflow: Block[] = [];
-  while (
-    pages[lastIndex].reduce((sum, block) => sum + block.height, 0) + signatureHeight > lastRoom &&
-    pages[lastIndex].length > 1
-  ) {
-    const moved = pages[lastIndex].pop();
-    if (moved) overflow.unshift(moved);
-  }
-  if (overflow.length) pages.push(overflow);
+  pages.forEach((units, index) => {
+    const first = index === 0;
+    const last = index === pages.length - 1;
+    const page = pdf.addPage([PAGE_WIDTH, PAGE_HEIGHT]);
+    page.drawImage(headerImage, { x: 0, y: PAGE_HEIGHT - frame.headerHeight, width: PAGE_WIDTH, height: frame.headerHeight });
+    page.drawImage(footerImage, { x: 0, y: 0, width: PAGE_WIDTH, height: frame.footerHeight });
+    drawPageNumber(page, fonts, index + 1, pages.length);
 
-  const total = pages.length;
-  for (let index = 0; index < pages.length; index += 1) {
-    const blocksOnPage = pages[index];
-    const page = pdf.addPage([pageWidth, pageHeight]);
-    page.drawImage(headerImage, {
-      x: 0,
-      y: pageHeight - frame.headerHeight,
-      width: pageWidth,
-      height: frame.headerHeight,
-    });
-    page.drawImage(footerImage, { x: 0, y: 0, width: pageWidth, height: frame.footerHeight });
-    page.drawText(`Monthly AR | Page ${index + 1} of ${total}`, {
-      x: frame.right - 148,
-      y: 28,
-      size: 8,
-      font: regular,
-      color: BLUE,
-    });
+    const top = first ? FIRST_TOP : NEXT_TOP;
+    const bottom = last ? LAST_BOTTOM : PAGE_BOTTOM;
     page.drawRectangle({
-      x: frame.left,
-      y: pageHeight - frame.bottom,
-      width: frame.right - frame.left,
-      height: frame.bottom - frame.top,
-      borderColor: rgb(0, 0, 0),
-      borderWidth: 1,
+      x: BOX_LEFT,
+      y: PAGE_HEIGHT - bottom,
+      width: BOX_RIGHT - BOX_LEFT,
+      height: bottom - top,
+      borderColor: INK,
+      borderWidth: RULE,
     });
-    let cursor = frame.top + 12;
-    if (index === 0) cursor = drawMeta(page, bold, regular, input, frame.left, frame.right, cursor);
-    for (const block of blocksOnPage) {
-      cursor = await drawBlock(page, pdf, bold, regular, block, frame.left + 14, contentWidth, cursor);
-    }
-    if (index === total - 1) drawSignature(page, bold, regular, input, frame, pageHeight);
-  }
+    if (first) drawMeta(page, fonts, input);
+    layout(units.flat(), first).forEach(({ block, y }) => drawBlock(page, fonts, block, y));
+    if (last) drawSignature(page, fonts, input);
+  });
 
   return Buffer.from(await pdf.save());
 }
 
-async function measure(pdf: PDFDocument, input: ArPdfInput, regular: PDFFont, bold: PDFFont, width: number) {
+async function measure(pdf: PDFDocument, input: ArPdfInput, fonts: Fonts) {
   const blocks: Block[] = [];
-  const pushText = (
-    kind: "intro" | "heading" | "parent" | "child",
-    text: string,
-    font: PDFFont,
-    size: number,
-    wrapWidth: number,
-    extra: number,
-  ) => {
-    const lines = wrap(text, font, size, wrapWidth);
-    blocks.push({ kind, text, height: lines.length * (size + 3) + extra });
+  const pushText = (kind: TextKind, text: string) => {
+    const value = plain(text);
+    if (!value) return;
+    const font = kind === "intro" || kind === "heading" ? fonts.bold : fonts.regular;
+    const lines = wrap(value, font, SIZE[kind], BODY_RIGHT - INDENT[kind]);
+    blocks.push({ kind, lines, keepWithNext: kind === "intro" || kind === "heading" });
   };
-  if (plain(input.intro)) pushText("intro", plain(input.intro), bold, 11, width, 8);
   // Each image is embedded once here and drawn from the block, so the PDF
   // carries one copy of it.
-  const pushImage = async (bytes: Buffer) => {
+  const pushImage = async (bytes: Buffer, x: number) => {
     const image = bytes[0] === 0xff ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes);
-    const scale = Math.min((width - 16) / image.width, 150 / image.height, 1);
-    blocks.push({ kind: "image", image, width: image.width * scale, height: image.height * scale + 8 });
+    const scale = Math.min(IMAGE_MAX / image.width, IMAGE_MAX / image.height, 1);
+    // A line followed by its picture moves to the next page with it.
+    const previous = blocks[blocks.length - 1];
+    if (previous && previous.kind !== "image") previous.keepWithNext = true;
+    blocks.push({ kind: "image", image, x, width: image.width * scale, height: image.height * scale, keepWithNext: false });
   };
+  pushText("intro", input.intro);
   for (const section of input.sections) {
-    if (plain(section.heading)) pushText("heading", plain(section.heading), bold, 11, width, 8);
-    for (const image of section.images) await pushImage(image);
+    pushText("heading", section.heading);
+    for (const image of section.images) await pushImage(image, BODY_LEFT + 1.5);
     for (const bullet of section.bullets) {
-      if (plain(bullet.text)) pushText("parent", plain(bullet.text), regular, 10.5, width - 16, 4);
-      for (const child of bullet.children) {
-        if (plain(child)) pushText("child", plain(child), regular, 10.5, width - 34, 2);
-      }
-      for (const image of bullet.images) await pushImage(image);
+      pushText("parent", bullet.text);
+      for (const child of bullet.children) pushText("child", child);
+      for (const image of bullet.images) await pushImage(image, BULLET_TEXT + 1.5);
     }
   }
   return blocks;
 }
 
-function drawMeta(
-  page: PDFPage,
-  bold: PDFFont,
-  regular: PDFFont,
-  input: ArPdfInput,
-  left: number,
-  right: number,
-  cursor: number,
-) {
-  const width = right - left;
-  const mid = left + width / 2;
-  center(page, "MONTHLY ACCOMPLISHMENT REPORT", bold, 12, left, width, cursor);
-  cursor += 20;
-  center(page, plain(input.period), regular, 11, left, width, cursor);
-  cursor += 18;
-  rule(page, left, right, cursor);
-  cursor += 4;
-  field(page, bold, regular, "NAME:", plain(input.name), left + 8, cursor);
-  field(page, bold, regular, "POSITION/SG:", plain(input.position), mid + 8, cursor);
-  page.drawLine({ start: { x: mid, y: 792 - cursor + 2 }, end: { x: mid, y: 792 - cursor - 14 }, thickness: 0.6, color: INK });
-  cursor += 16;
-  rule(page, left, right, cursor);
-  cursor += 4;
-  field(page, bold, regular, "PROJECT:", plain(input.project), left + 8, cursor);
-  field(page, bold, regular, "BUREAU:", plain(input.bureau), mid + 8, cursor);
-  page.drawLine({ start: { x: mid, y: 792 - cursor + 2 }, end: { x: mid, y: 792 - cursor - 14 }, thickness: 0.6, color: INK });
-  cursor += 16;
-  rule(page, left, right, cursor);
-  return cursor + 10;
+/**
+ * Space from the previous block to this one: from a baseline or an image's
+ * bottom edge to the next baseline or image top, as Google Docs spaces the
+ * template with its blank lines.
+ */
+function gap(previous: Block | null, next: Block, first: boolean) {
+  const image = next.kind === "image";
+  if (!previous) {
+    if (!first) return image ? CELL_PAD : 11.2;
+    return image ? 14 : next.kind === "intro" ? 24 : 23.1;
+  }
+  if (previous.kind === "image") return image ? 16 : 25;
+  if (image) return previous.kind === "intro" || previous.kind === "heading" ? 16.1 : 4.1;
+  if (previous.kind === "intro") return next.kind === "heading" ? 26.9 : 25.4;
+  if (previous.kind === "heading") return next.kind === "heading" ? 2 * LINE : 24.7;
+  return next.kind === "heading" || next.kind === "intro" ? 2 * LINE : LINE;
 }
 
-async function drawBlock(
-  page: PDFPage,
-  pdf: PDFDocument,
-  bold: PDFFont,
-  regular: PDFFont,
-  block: Block,
-  x: number,
-  width: number,
-  cursor: number,
-) {
-  if (block.kind === "image") return drawImage(page, block, x, cursor);
-  const font = block.kind === "parent" || block.kind === "child" ? regular : bold;
-  const size = block.kind === "heading" || block.kind === "intro" ? 11 : 10.5;
-  const indent = block.kind === "parent" ? 14 : block.kind === "child" ? 32 : 0;
-  const lines = wrap(plain(block.text), font, size, width - indent);
-  lines.forEach((line, index) => {
-    if ((block.kind === "parent" || block.kind === "child") && index === 0) {
-      const radius = block.kind === "parent" ? 1.8 : 1.7;
-      const cx = x + indent - 8;
-      const cy = 792 - cursor - 4;
-      if (block.kind === "parent") page.drawCircle({ x: cx, y: cy, size: radius, color: INK });
-      else page.drawCircle({ x: cx, y: cy, size: radius, borderWidth: 0.7, borderColor: INK, color: rgb(1, 1, 1) });
+/** Where each block starts: its first baseline, or its top edge for an image. */
+function layout(blocks: Block[], first: boolean) {
+  let cursor = first ? META_BOTTOM : NEXT_TOP;
+  let previous: Block | null = null;
+  return blocks.map((block) => {
+    const y = cursor + gap(previous, block, first);
+    cursor = block.kind === "image" ? y + block.height : y + (block.lines.length - 1) * LINE;
+    previous = block;
+    return { block, y };
+  });
+}
+
+function contentBottom(blocks: Block[], first: boolean) {
+  const placed = layout(blocks, first);
+  const end = placed[placed.length - 1];
+  if (!end) return first ? META_BOTTOM : NEXT_TOP;
+  const { block, y } = end;
+  return block.kind === "image" ? y + block.height : y + (block.lines.length - 1) * LINE + DESCENT;
+}
+
+/** Splits blocks into pages of units, where a unit holds blocks that stay together. */
+function paginate(blocks: Block[]) {
+  const units: Block[][] = [];
+  let open: Block[] = [];
+  for (const block of blocks) {
+    open.push(block);
+    if (!block.keepWithNext) {
+      units.push(open);
+      open = [];
     }
-    page.drawText(line, { x: x + indent, y: 792 - cursor - size, size, font, color: INK });
-    cursor += size + 3;
-  });
-  const extra = block.kind === "child" ? 2 : block.kind === "intro" || block.kind === "heading" ? 8 : 4;
-  return cursor + extra;
+  }
+  if (open.length) units.push(open);
+
+  const fits = (page: Block[][], index: number, limit: number) => contentBottom(page.flat(), index === 0) <= limit;
+  const pageLimit = PAGE_BOTTOM - CELL_PAD;
+  const signatureLimit = LAST_BOTTOM - SIGNATURE_HEIGHT - CELL_PAD;
+
+  const pages: Block[][][] = [[]];
+  for (const unit of units) {
+    const page = pages[pages.length - 1];
+    if (page.length && !fits([...page, unit], pages.length - 1, pageLimit)) pages.push([unit]);
+    else page.push(unit);
+  }
+
+  // The signature row closes the last page, so trailing units move to a new
+  // page until it fits.
+  for (;;) {
+    const index = pages.length - 1;
+    const page = pages[index];
+    if (fits(page, index, signatureLimit)) break;
+    const moved: Block[][] = [];
+    while (page.length > 1 && !fits(page, index, signatureLimit)) moved.unshift(page.pop()!);
+    pages.push(moved);
+  }
+  return pages;
 }
 
-function drawImage(page: PDFPage, block: Extract<Block, { kind: "image" }>, x: number, cursor: number) {
-  page.drawImage(block.image, { x: x + 14, y: 792 - cursor - (block.height - 8), width: block.width, height: block.height - 8 });
-  return cursor + block.height;
+function drawMeta(page: PDFPage, fonts: Fonts, input: ArPdfInput) {
+  const center = (BOX_LEFT + BOX_RIGHT) / 2;
+  const centered = (text: string, font: PDFFont, size: number, baseline: number) =>
+    text && draw(page, text, center - font.widthOfTextAtSize(text, size) / 2, baseline, font, size);
+  centered("MONTHLY ACCOMPLISHMENT REPORT", fonts.bold, 11.5, 184.3);
+  centered(plain(input.period), fonts.bold, 12, 198);
+
+  for (const y of [206.5, 234.5, META_BOTTOM]) hline(page, y);
+  vline(page, DIVIDER, 206.5, META_BOTTOM);
+
+  // The template prints the whole NAME cell in bold.
+  field(page, "NAME:", plain(input.name), LEFT_TEXT, 224.7, fonts.bold, fonts.bold);
+  field(page, "POSITION/SG:", plain(input.position), RIGHT_TEXT, 224.7, fonts.bold, fonts.regular);
+  field(page, "PROJECT:", plain(input.project), LEFT_TEXT, 253.5, fonts.bold, fonts.regular);
+  field(page, "BUREAU:", plain(input.bureau), RIGHT_TEXT, 253.5, fonts.bold, fonts.regular);
 }
 
-function drawSignature(page: PDFPage, bold: PDFFont, regular: PDFFont, input: ArPdfInput, frame: { left: number; right: number; bottom: number }, pageHeight: number) {
-  const top = frame.bottom - 74;
-  const y = pageHeight - top;
-  page.drawLine({
-    start: { x: frame.left, y: y + 62 },
-    end: { x: frame.right, y: y + 62 },
-    thickness: 0.8,
-    color: INK,
-  });
-  const mid = (frame.left + frame.right) / 2;
-  page.drawLine({ start: { x: mid, y: y + 62 }, end: { x: mid, y: pageHeight - frame.bottom }, thickness: 0.6, color: INK });
-  signColumn(page, bold, regular, "SUBMITTED BY:", input.submittedName, input.submittedTitle, frame.left + 10, y);
-  signColumn(page, bold, regular, "APPROVED BY:", input.approvedName, input.approvedTitle, mid + 10, y);
+function drawBlock(page: PDFPage, fonts: Fonts, block: Block, y: number) {
+  if (block.kind === "image") {
+    page.drawImage(block.image, { x: block.x, y: PAGE_HEIGHT - y - block.height, width: block.width, height: block.height });
+    return;
+  }
+  const size = SIZE[block.kind];
+  const font = block.kind === "intro" || block.kind === "heading" ? fonts.bold : fonts.regular;
+  if (block.kind === "parent") bullet(page, BULLET, y, true);
+  if (block.kind === "child") bullet(page, CHILD_BULLET, y, false);
+  block.lines.forEach((line, index) => draw(page, line, INDENT[block.kind], y + index * LINE, font, size));
 }
 
-function signColumn(page: PDFPage, bold: PDFFont, regular: PDFFont, label: string, name: string, title: string, x: number, y: number) {
-  page.drawText(label, { x, y: y + 46, size: 9, font: bold, color: INK });
-  page.drawLine({ start: { x, y: y + 28 }, end: { x: x + 170, y: y + 28 }, thickness: 0.6, color: INK });
-  if (plain(name)) page.drawText(plain(name), { x, y: y + 14, size: 10, font: bold, color: INK });
-  if (plain(title)) page.drawText(plain(title), { x, y: y + 2, size: 9, font: regular, color: INK });
+/** Draws the ● and ○ of an 11pt Arial list, as circles so any font works. */
+function bullet(page: PDFPage, x: number, baseline: number, filled: boolean) {
+  const center = { x: x + 3.3, y: PAGE_HEIGHT - baseline + 3.1 };
+  if (filled) page.drawCircle({ ...center, size: 2.45, color: INK });
+  else page.drawCircle({ ...center, size: 2.2, borderWidth: 0.5, borderColor: INK });
 }
 
-function field(page: PDFPage, bold: PDFFont, regular: PDFFont, label: string, value: string, x: number, cursor: number) {
-  page.drawText(label, { x, y: 792 - cursor - 11, size: 10, font: bold, color: INK });
-  const labelWidth = bold.widthOfTextAtSize(label, 10);
-  page.drawText(value, { x: x + labelWidth + 4, y: 792 - cursor - 11, size: 10, font: regular, color: INK });
+function drawSignature(page: PDFPage, fonts: Fonts, input: ArPdfInput) {
+  const top = LAST_BOTTOM - SIGNATURE_HEIGHT;
+  hline(page, top);
+  vline(page, DIVIDER, top, LAST_BOTTOM);
+  draw(page, "SUBMITTED BY:", LEFT_TEXT, top + 11.4, fonts.regular, 11.5);
+  draw(page, plain(input.submittedName).toUpperCase(), LEFT_TEXT, top + 65.1, fonts.bold, 11.5);
+  draw(page, plain(input.submittedTitle), LEFT_TEXT, top + 79.7, fonts.italic, 11.5);
+  draw(page, "APPROVED BY:", RIGHT_TEXT, top + 11.4, fonts.regular, 11.5);
+  draw(page, plain(input.approvedName).toUpperCase(), RIGHT_TEXT, top + 63.5, fonts.arialBold, 11);
+  draw(page, plain(input.approvedTitle), RIGHT_TEXT, top + 77.4, fonts.arialItalic, 11);
 }
 
-function center(page: PDFPage, text: string, font: PDFFont, size: number, left: number, width: number, cursor: number) {
-  const textWidth = font.widthOfTextAtSize(text, size);
-  page.drawText(text, { x: left + (width - textWidth) / 2, y: 792 - cursor - size, size, font, color: INK });
+function drawPageNumber(page: PDFPage, fonts: Fonts, number: number, total: number) {
+  let x = 423;
+  for (const [text, font] of [
+    ["Monthly AR | Page ", fonts.footer],
+    [String(number), fonts.footerBold],
+    [" of ", fonts.footer],
+    [String(total), fonts.footerBold],
+  ] as const) {
+    page.drawText(text, { x, y: PAGE_HEIGHT - 752.1, size: 8, font, color: FOOTER_BLUE });
+    x += font.widthOfTextAtSize(text, 8);
+  }
 }
 
-function rule(page: PDFPage, left: number, right: number, cursor: number) {
-  page.drawLine({ start: { x: left, y: 792 - cursor }, end: { x: right, y: 792 - cursor }, thickness: 0.7, color: INK });
+function field(page: PDFPage, label: string, value: string, x: number, baseline: number, labelFont: PDFFont, valueFont: PDFFont) {
+  draw(page, label, x, baseline, labelFont, 11.5);
+  if (value) draw(page, value, x + labelFont.widthOfTextAtSize(`${label} `, 11.5), baseline, valueFont, 11.5);
+}
+
+function draw(page: PDFPage, text: string, x: number, baseline: number, font: PDFFont, size: number) {
+  if (text) page.drawText(text, { x, y: PAGE_HEIGHT - baseline, size, font, color: INK });
+}
+
+function hline(page: PDFPage, y: number) {
+  page.drawLine({ start: { x: BOX_LEFT, y: PAGE_HEIGHT - y }, end: { x: BOX_RIGHT, y: PAGE_HEIGHT - y }, thickness: RULE, color: INK });
+}
+
+function vline(page: PDFPage, x: number, top: number, bottom: number) {
+  page.drawLine({ start: { x, y: PAGE_HEIGHT - top }, end: { x, y: PAGE_HEIGHT - bottom }, thickness: RULE, color: INK });
 }
 
 function wrap(text: string, font: PDFFont, size: number, width: number) {

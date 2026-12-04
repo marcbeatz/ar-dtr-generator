@@ -5,7 +5,7 @@ import type { JSONContent } from "@tiptap/core";
 import { DateRangeField, type DateRange } from "@/components/DateRangeField";
 import { arrangeReport, isEmptyReport } from "@/lib/ar/arrange";
 import { docToReport, hydrate, imageIds, reportToDoc } from "@/lib/ar/document";
-import { clearDraft, fingerprint, loadDraft, loadProfile, saveDraft, saveProfile, type Draft, type Profile } from "@/lib/ar/draft";
+import { clearDraft, fingerprint, loadDraft, loadProfile, missingFields, PROFILE_LABELS, saveDraft, saveProfile, type Draft, type Profile } from "@/lib/ar/draft";
 import { deleteImagesExcept, loadImage, missingImages, payloadCheck, PAYLOAD_LIMIT } from "@/lib/ar/images";
 import type { Report } from "@/lib/ar/report";
 import type { Period } from "@/lib/dtr/types";
@@ -52,14 +52,14 @@ export function ArEditorPage() {
   const [busy, setBusy] = useState(false);
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState("");
-  const [missingName, setMissingName] = useState(false);
+  const [missing, setMissing] = useState<(keyof Profile)[]>([]);
 
   // Restore the saved details and draft, with screenshots from IndexedDB.
   useEffect(() => {
     (async () => {
       const storedProfile = loadProfile();
       setProfile(storedProfile);
-      setDetailsOpen(!storedProfile.name);
+      setDetailsOpen(missingFields(storedProfile).length > 0);
       const draft = loadDraft();
       if (draft) {
         setPeriod(draft.period);
@@ -115,7 +115,12 @@ export function ArEditorPage() {
   function updateProfile(next: Profile) {
     setProfile(next);
     saveProfile(next);
-    if (next.name.trim()) setMissingName(false);
+    // Only fields already flagged by a preview attempt stay flagged until filled.
+    setMissing((flagged) => {
+      if (!flagged.length) return flagged;
+      const blank = missingFields(next);
+      return flagged.filter((key) => blank.includes(key));
+    });
   }
 
   function updatePeriod(next: DateRange) {
@@ -124,10 +129,11 @@ export function ArEditorPage() {
 
   async function generate() {
     if (!profile || busy) return;
-    if (!profile.name.trim()) {
-      setMissingName(true);
+    const blank = missingFields(profile);
+    if (blank.length) {
+      setMissing(blank);
       setDetailsOpen(true);
-      setError("Ilagay muna ang pangalan mo sa Mga detalye mo. Sino ka ba talaga?");
+      setError(`Kulang pa sa Mga detalye mo: ${blank.map((key) => PROFILE_LABELS[key]).join(", ")}.`);
       return;
     }
     setBusy(true);
@@ -140,9 +146,9 @@ export function ArEditorPage() {
         const blob = await loadImage(id).catch(() => undefined);
         if (blob) blobs.set(id, blob);
       }
-      const missing = missingImages(report, new Set(blobs.keys()));
-      if (missing.length) {
-        warnings.push(`${missing.length} screenshot ang hindi mahanap sa browser na 'to kaya hindi isinama. Nag-ghost.`);
+      const lostImages = missingImages(report, new Set(blobs.keys()));
+      if (lostImages.length) {
+        warnings.push(`${lostImages.length} screenshot ang hindi mahanap sa browser na 'to kaya hindi isinama. Nag-ghost.`);
       }
       const payload = JSON.stringify({
         name: profile.name,
@@ -284,7 +290,7 @@ export function ArEditorPage() {
         profile={profile}
         open={detailsOpen}
         importing={importing}
-        missingName={missingName}
+        missing={missing}
         onOpen={setDetailsOpen}
         onChange={updateProfile}
         onImport={importPrevious}
@@ -340,7 +346,7 @@ export function ArEditorPage() {
         {error ? (
           <div className="error-row" role="alert">
             <p className="error">{error}</p>
-            {!missingName ? <button className="ghost" type="button" onClick={generate} disabled={busy}>Subukan ulit</button> : null}
+            {!missing.length ? <button className="ghost" type="button" onClick={generate} disabled={busy}>Subukan ulit</button> : null}
           </div>
         ) : null}
       </div>

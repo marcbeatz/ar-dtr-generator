@@ -10,6 +10,7 @@ const nextConfig: NextConfig = {
       "./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs",
       "./node_modules/tesseract.js-core/*.wasm",
       "./assets/ar/**",
+      "./assets/fonts/**",
     ],
   },
 };
