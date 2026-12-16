@@ -1,3 +1,4 @@
+import { daysInMonth } from "../period";
 import { TIME_FIELDS, emptyDay, type CustomRow, type DayRow, type Period, type TimeField } from "./types";
 
 const FALLBACK: Record<TimeField, string> = {
@@ -130,7 +131,18 @@ function departureMinutes(row: DayRow, rand: () => number): number {
   return Math.max(earliest, Math.min(earliest + extra, 20 * 60));
 }
 
-export function fillDays(recognized: DayRow[], period: Period): DayRow[] {
+/** Day rows on a new form: 31 when the month has that many, otherwise the standard 30. */
+export function blankFormDays(period: Pick<Period, "year" | "month">): 30 | 31 {
+  return daysInMonth(period.year, period.month) === 31 ? 31 : 30;
+}
+
+/** An upload's own rows decide how many days can be printed; a new form follows the month. */
+function printableDays(recognized: DayRow[], period: Period): number {
+  if (!recognized.length) return blankFormDays(period);
+  return Math.min(31, Math.max(30, ...recognized.map((row) => row.day)));
+}
+
+export function fillDays(recognized: DayRow[], period: Period, lastDay = printableDays(recognized, period)): DayRow[] {
   const source = new Map(recognized.map((day) => [day.day, day]));
   const samples: Record<TimeField, string[]> = { amIn: [], amOut: [], pmIn: [], pmOut: [] };
   for (let day = period.startDay; day <= period.endDay; day += 1) {
@@ -144,7 +156,6 @@ export function fillDays(recognized: DayRow[], period: Period): DayRow[] {
   const lunchIn = chooseTime(samples.pmIn, FALLBACK.pmIn);
   const seed = formSeed(period, recognized);
 
-  const lastDay = Math.min(31, Math.max(30, ...recognized.map((row) => row.day), 0));
   const days: DayRow[] = [];
   for (let day = 1; day <= lastDay; day += 1) {
     const row = source.get(day) ?? emptyDay(day);

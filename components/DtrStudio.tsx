@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CustomRowsForm } from "./CustomRowsForm";
 import { DateRangeField, type DateRange } from "./DateRangeField";
-import { applyRows, fillDays } from "@/lib/dtr/fill";
+import { applyRows, blankFormDays, fillDays } from "@/lib/dtr/fill";
 import { ABSENT_HOURS, TIME_FIELDS, absentDays, type CustomRow, type DayRow, type Period, type TimeField } from "@/lib/dtr/types";
 import { downloadIssues } from "@/lib/dtr/validate";
 import { currentHalfMonth, daysInMonth, periodFromParts } from "@/lib/period";
@@ -72,6 +72,19 @@ export function DtrStudio() {
     }
   }
 
+  /** Without an upload the PDF is a new form, so the month decides whether there is a day 31. */
+  function fill(period: Period, upload = file) {
+    return fillDays(data.recognized, period, upload ? undefined : blankFormDays(period));
+  }
+
+  function removeFile() {
+    const current = new Map(data.days.map((day) => [day.day, day]));
+    const base = fill(data.period, null);
+    const added = applyRows(base, base, data.period, [], data.rows);
+    setFile(null);
+    setData({ ...data, days: added.map((day) => current.get(day.day) ?? day) });
+  }
+
   function updatePeriod(next: DateRange) {
     if (
       next.month === data.period.month &&
@@ -82,12 +95,12 @@ export function DtrStudio() {
       return;
     }
     const period = periodFromParts(next.month, next.year, next.startDay, next.endDay);
-    const base = keepMarks(fillDays(data.recognized, period));
+    const base = keepMarks(fill(period));
     setData({ ...data, period, days: applyRows(base, base, period, [], data.rows) });
   }
 
   function updateRows(rows: CustomRow[]) {
-    const base = keepMarks(fillDays(data.recognized, data.period));
+    const base = keepMarks(fill(data.period));
     setData({ ...data, rows, days: applyRows(data.days, base, data.period, data.rows, rows) });
   }
 
@@ -103,7 +116,7 @@ export function DtrStudio() {
   }
 
   function updateAbsent(day: number, absent: boolean) {
-    const filled = fillDays(data.recognized, data.period).find((row) => row.day === day);
+    const filled = fill(data.period).find((row) => row.day === day);
     setData({
       ...data,
       days: data.days.map((row) => {
@@ -172,7 +185,7 @@ export function DtrStudio() {
         </label>
         {file ? <span className="file-name">{file.name}</span> : <p>Optional. Pupunuin ng PDF o litrato ang pangalan, ang cutoff, at mga oras na naka-print na.</p>}
         {file ? (
-          <button className="ghost" type="button" onClick={() => setFile(null)}>
+          <button className="ghost" type="button" onClick={removeFile}>
             Alisin ang file
           </button>
         ) : null}

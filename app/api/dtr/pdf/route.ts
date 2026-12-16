@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { fillDays } from "@/lib/dtr/fill";
+import { blankFormDays, fillDays } from "@/lib/dtr/fill";
 import { buildDtrPdf } from "@/lib/dtr/pdf";
 import { emptyDay, type DayRow, type Period } from "@/lib/dtr/types";
 import { downloadIssues } from "@/lib/dtr/validate";
@@ -10,7 +10,10 @@ import { monthName, periodFromParts } from "@/lib/period";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const BLANK_FORM = path.join(process.cwd(), "assets/dtr/form.pdf");
+const BLANK_FORMS = {
+  30: path.join(process.cwd(), "assets/dtr/form.pdf"),
+  31: path.join(process.cwd(), "assets/dtr/form-31.pdf"),
+};
 
 export async function POST(request: Request) {
   const form = await request.formData();
@@ -32,10 +35,11 @@ export async function POST(request: Request) {
     const period = periodFromParts(body.period!.month, body.period!.year, body.period!.startDay, body.period!.endDay);
     const days = Array.isArray(body.days) && body.days.length ? body.days : fillDays(body.recognized ?? [], period);
     const uploaded = file instanceof File && file.size > 0 ? file : null;
+    const formDays = blankFormDays(period);
     const pdf = await buildDtrPdf(
-      uploaded ? Buffer.from(await uploaded.arrayBuffer()) : await readFile(BLANK_FORM),
+      uploaded ? Buffer.from(await uploaded.arrayBuffer()) : await readFile(BLANK_FORMS[formDays]),
       uploaded ? uploaded.type || "application/pdf" : "application/pdf",
-      uploaded ? (body.recognized ?? []) : Array.from({ length: 30 }, (_, day) => emptyDay(day + 1)),
+      uploaded ? (body.recognized ?? []) : Array.from({ length: formDays }, (_, day) => emptyDay(day + 1)),
       days,
       period,
       body.headOfficer ?? "",
