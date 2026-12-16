@@ -23,6 +23,13 @@ export type Period = {
   endDay: number;
 };
 
+/** Pictures of the printed times that could not be read, as data URLs by `printedKey`. */
+export type PrintedTimes = Record<string, string>;
+
+export function printedKey(day: number, field: TimeField) {
+  return `${day}-${field}`;
+}
+
 /** A label the user places across one or more days, such as a holiday. */
 export type CustomRow = {
   from: number;

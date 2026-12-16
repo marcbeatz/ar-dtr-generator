@@ -1,10 +1,10 @@
-import type { Canvas } from "@napi-rs/canvas";
+import { createCanvas, type Canvas } from "@napi-rs/canvas";
 import { canonicalLabel } from "../holidays";
 import { PSM } from "tesseract.js";
-import { canvasPng, inkRatio, isDark, readPixels, recognize, renderPdfPage, loadRaster, type Rgba } from "../extract";
+import { canvasPng, isDark, readPixels, recognize, renderPdfPage, loadRaster, type Rgba } from "../extract";
 import { parsePeriod } from "../period";
 import { normalizeTime } from "./fill";
-import { TIME_FIELDS, emptyDay, type DayRow, type Period, type TimeField } from "./types";
+import { TIME_FIELDS, emptyDay, printedKey, type DayRow, type Period, type PrintedTimes } from "./types";
 
 const SCALE = 3;
 const INK = 0.03;
@@ -18,6 +18,8 @@ export type DtrRead = {
   name: string;
   period: Period;
   recognized: DayRow[];
+  /** What the upload shows in each cell listed in a day's `keep`. */
+  printed: PrintedTimes;
   warnings: string[];
 };
 
@@ -56,23 +58,28 @@ function horizontalLines(image: Rgba, x0: number, x1: number) {
   return clusters(found, 4);
 }
 
+/**
+ * Column rules, which may be interrupted by rows with a label. Only stretches
+ * about as tall as a row count, or the 1s of "1:00" stacked down a full month
+ * would pass for a rule of their own.
+ */
 function verticalLines(image: Rgba) {
   const top = Math.floor(image.height * 0.28);
   const bottom = Math.floor(image.height * 0.78);
   const span = bottom - top;
+  const tall = image.height * 0.012;
   const found: number[] = [];
   for (let x = 0; x < image.width; x += 1) {
-    let count = 0;
+    let ruled = 0;
     let run = 0;
-    let max = 0;
-    for (let y = top; y < bottom; y += 1) {
-      if (isDark(image, x, y)) {
-        count += 1;
-        run += 1;
-        if (run > max) max = run;
-      } else run = 0;
+    for (let y = top; y <= bottom; y += 1) {
+      if (y < bottom && isDark(image, x, y)) run += 1;
+      else {
+        if (run >= tall) ruled += run;
+        run = 0;
+      }
     }
-    if (max > span * 0.35 || count > span * 0.45) found.push(x);
+    if (ruled > span * 0.35) found.push(x);
   }
   return clusters(found, 4);
 }
@@ -130,6 +137,96 @@ async function readCell(canvas: Canvas, x0: number, y0: number, x1: number, y1: 
   return result.data.text.replace(/\s+/g, " ").trim();
 }
 
+/**
+ * Share of a cell that is clearly darker than its own paper. A blurry upload's
+ * figures are too pale to pass for black, but the cell is still not empty.
+ */
+function cellInk(image: Rgba, x0: number, y0: number, x1: number, y1: number) {
+  const lums: number[] = [];
+  for (let y = Math.ceil(y0) + 4; y < Math.floor(y1) - 4; y += 1) {
+    for (let x = Math.ceil(x0) + 5; x < Math.floor(x1) - 5; x += 1) {
+      const index = (y * image.width + x) * 4;
+      lums.push((image.data[index] + image.data[index + 1] + image.data[index + 2]) / 3);
+    }
+  }
+  if (!lums.length) return 0;
+  const paper = [...lums].sort((a, b) => a - b)[Math.floor(lums.length * 0.75)];
+  return lums.filter((lum) => paper - lum >= 50).length / lums.length;
+}
+
+/**
+ * Stretches of columns holding ink, left to right. Printed figures don't touch,
+ * so a time gives one stretch for each figure and one for the colon.
+ */
+function inkRuns(canvas: Canvas, x: number, y: number, width: number, height: number) {
+  const { data } = canvas.getContext("2d").getImageData(x, y, width, height);
+  const darkest = Array.from({ length: width }, () => 255);
+  let paper = 0;
+  for (let index = 0; index < data.length; index += 4) {
+    const lum = (data[index] + data[index + 1] + data[index + 2]) / 3;
+    const column = (index / 4) % width;
+    if (lum < darkest[column]) darkest[column] = lum;
+    if (lum > paper) paper = lum;
+  }
+  const runs: { start: number; end: number }[] = [];
+  darkest.forEach((lum, column) => {
+    if (paper - lum < 50) return;
+    const last = runs[runs.length - 1];
+    if (last && last.end === column) last.end = column + 1;
+    else runs.push({ start: column, end: column + 1 });
+  });
+  return runs;
+}
+
+/**
+ * Reads one printed time. With `apart` the figures are first spread out, because
+ * the reader drops or merges narrow ones side by side, as in 07:11.
+ */
+async function readTime(canvas: Canvas, x0: number, y0: number, x1: number, y1: number, apart = false) {
+  const pad = 4;
+  const zoom = 3;
+  const margin = 30;
+  const gap = apart ? 14 : 0;
+  const x = x0 + pad;
+  const y = y0 + pad;
+  const width = Math.max(8, x1 - x0 - pad * 2);
+  const height = Math.max(8, y1 - y0 - pad * 2);
+  const runs = apart ? inkRuns(canvas, x, y, width, height) : [];
+  // Anything but H:MM or HH:MM is not a clean time, so spreading it would only invite a guess.
+  if (apart && runs.length !== 4 && runs.length !== 5) return "";
+  // A pixel either side keeps each figure's soft edges.
+  const parts = apart ? runs.map((run) => ({ x: x + run.start - 1, width: run.end - run.start + 2 })) : [{ x, width }];
+
+  const spread = parts.reduce((sum, part) => sum + part.width * zoom + gap, -gap);
+  const sheet = createCanvas(spread + margin * 2, height * zoom + margin * 2);
+  const context = sheet.getContext("2d");
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, sheet.width, sheet.height);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = "high";
+  let left = margin;
+  for (const part of parts) {
+    context.drawImage(canvas, part.x, y, part.width, height, left, margin, part.width * zoom, height * zoom);
+    left += part.width * zoom + gap;
+  }
+  const result = await recognize(sheet.toBuffer("image/png"), {
+    tessedit_pageseg_mode: PSM.SINGLE_LINE,
+    tessedit_char_whitelist: "0123456789:",
+  });
+  return normalizeTime(result.data.text);
+}
+
+/** The inked part of a cell as a picture, for showing a time that could not be read. */
+function cellPicture(canvas: Canvas, x0: number, y0: number, x1: number, y1: number) {
+  const pad = 4;
+  const width = x1 - x0 - pad * 2;
+  const height = y1 - y0 - pad * 2;
+  const runs = inkRuns(canvas, x0 + pad, y0 + pad, width, height);
+  const start = Math.max(0, (runs[0]?.start ?? 0) - 2);
+  const end = Math.min(width, (runs[runs.length - 1]?.end ?? width) + 2);
+  return `data:image/png;base64,${canvasPng(canvas, x0 + pad + start, y0 + pad, end - start, height).toString("base64")}`;
+}
+
 function pickName(text: string) {
   const lines = text
     .split(/\n/)
@@ -165,6 +262,7 @@ function dayCount(rows: number[]) {
 
 async function readTable(canvas: Canvas, image: Rgba, cols: number[], rows: number[]) {
   const days: DayRow[] = [];
+  const printed: PrintedTimes = {};
   for (let index = 0; index < dayCount(rows); index += 1) {
     const y0 = rows[index];
     const y1 = rows[index + 1];
@@ -175,25 +273,16 @@ async function readTable(canvas: Canvas, image: Rgba, cols: number[], rows: numb
     const cells = TIME_FIELDS.map((_, cell) => ({
       x0: cols[cell + 1],
       x1: cols[cell + 2],
-      ink: inkRatio(image, cols[cell + 1], y0, cols[cell + 2], y1),
+      ink: cellInk(image, cols[cell + 1], y0, cols[cell + 2], y1),
     }));
     const texts: string[] = [];
     for (const cell of cells) {
       if (cell.ink < INK) texts.push("");
-      else texts.push(normalizeTime(await readCell(canvas, cell.x0, y0, cell.x1, y1, "0123456789:")));
+      else texts.push(await readTime(canvas, cell.x0, y0, cell.x1, y1));
     }
-    const valid = texts.filter(Boolean).length;
     const row = emptyDay(index + 1);
-    if (valid >= 2) {
-      TIME_FIELDS.forEach((field, cell) => {
-        if (texts[cell]) row[field] = texts[cell];
-        else if (cells[cell].ink >= INK) row.keep.push(field);
-      });
-      days.push(row);
-      continue;
-    }
     const spanInk = Math.max(...cells.map((cell) => cell.ink));
-    if (spanInk >= INK) {
+    if (texts.filter(Boolean).length < 2 && spanInk >= INK) {
       const label = canonicalLabel(
         await readCell(canvas, cols[1], y0, cols[5], y1, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'.,/- "),
       );
@@ -203,13 +292,19 @@ async function readTable(canvas: Canvas, image: Rgba, cols: number[], rows: numb
         continue;
       }
     }
-    TIME_FIELDS.forEach((field, cell) => {
-      if (texts[cell]) row[field] = texts[cell];
-      else if (cells[cell].ink >= INK) row.keep.push(field);
-    });
+    // Only a row of times gets the second look; a label's letters are never read as figures.
+    for (const [cell, field] of TIME_FIELDS.entries()) {
+      if (cells[cell].ink < INK) continue;
+      const time = texts[cell] || (await readTime(canvas, cells[cell].x0, y0, cells[cell].x1, y1, true));
+      if (time) row[field] = time;
+      else {
+        row.keep.push(field);
+        printed[printedKey(row.day, field)] = cellPicture(canvas, cells[cell].x0, y0, cells[cell].x1, y1);
+      }
+    }
     days.push(row);
   }
-  return days;
+  return { days, printed };
 }
 
 export async function prepareUpload(bytes: Buffer, mime: string): Promise<Prepared> {
@@ -243,12 +338,12 @@ export async function readDtr(bytes: Buffer, mime: string): Promise<DtrRead> {
   const header = await readHeader(prepared.canvas, { cols, rows });
   if (!header.name) throw new Error("Hindi mabasa ang pangalan sa ibabaw ng table ng oras.");
   if (!header.period) throw new Error("Hindi mabasa ang cutoff sa DTR na 'to.");
-  const recognized = await readTable(prepared.canvas, prepared.image, cols, rows);
+  const { days: recognized, printed } = await readTable(prepared.canvas, prepared.image, cols, rows);
   const right = tables[tables.length - 1];
   const rightRows = right === cols ? rows : dayRows(prepared.image, right);
   const marked = new Set(workFromHomeDays(prepared.image, right, rightRows.length >= 31 ? rightRows : rows));
   for (const day of recognized) day.wfh = marked.has(day.day);
-  return { name: header.name, period: header.period, recognized, warnings: [] };
+  return { name: header.name, period: header.period, recognized, printed, warnings: [] };
 }
 
 /**

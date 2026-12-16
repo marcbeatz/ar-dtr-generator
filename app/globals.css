@@ -61,6 +61,8 @@ td input:focus { border-color: var(--blue); background: white; outline: none; }
 tr.proposed td { background: var(--gold); }
 tr.outside { color: #b0a89c; }
 tr.outside input { color: #b0a89c; }
+/* Sized so the pictured figures stand as tall as typed ones. */
+.times td input.printed-time { background-repeat: no-repeat; background-position: 8px center; background-size: auto 1.1em; }
 .preview { margin-top: 18px; }
 .bullet-block { border-top: 1px solid var(--line); padding: 12px 0; }
 .bullet-block h3 { margin: 0 0 8px; font-size: 0.95rem; }

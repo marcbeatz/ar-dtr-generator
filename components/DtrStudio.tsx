@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { CustomRowsForm } from "./CustomRowsForm";
 import { DateRangeField, type DateRange } from "./DateRangeField";
-import { applyRows, blankFormDays, fillDays } from "@/lib/dtr/fill";
-import { ABSENT_HOURS, TIME_FIELDS, absentDays, type CustomRow, type DayRow, type Period, type TimeField } from "@/lib/dtr/types";
+import { applyRows, blankFormDays, fillDays, releaseKept } from "@/lib/dtr/fill";
+import { ABSENT_HOURS, TIME_FIELDS, absentDays, printedKey, type CustomRow, type DayRow, type Period, type PrintedTimes, type TimeField } from "@/lib/dtr/types";
 import { downloadIssues } from "@/lib/dtr/validate";
 import { currentHalfMonth, daysInMonth, periodFromParts } from "@/lib/period";
 
@@ -33,6 +33,7 @@ function blankDraft(period: Period): Payload {
 export function DtrStudio() {
   const [data, setData] = useState<Payload>(() => blankDraft(currentHalfMonth(new Date())));
   const [file, setFile] = useState<File | null>(null);
+  const [printed, setPrinted] = useState<PrintedTimes>({});
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [error, setError] = useState("");
@@ -64,6 +65,7 @@ export function DtrStudio() {
         return;
       }
       setFile(next);
+      setPrinted(json.printed ?? {});
       setData({ name: json.name, period: json.period, recognized: json.recognized, days: json.days, rows: [] });
     } catch {
       setError("Hindi ko mabasa ang file na 'yan. Mas malabo pa sa label ng relasyon niyo.");
@@ -73,16 +75,17 @@ export function DtrStudio() {
   }
 
   /** Without an upload the PDF is a new form, so the month decides whether there is a day 31. */
-  function fill(period: Period, upload = file) {
-    return fillDays(data.recognized, period, upload ? undefined : blankFormDays(period));
+  function fill(period: Period) {
+    return fillDays(data.recognized, period, file ? undefined : blankFormDays(period));
   }
 
   function removeFile() {
-    const current = new Map(data.days.map((day) => [day.day, day]));
-    const base = fill(data.period, null);
-    const added = applyRows(base, base, data.period, [], data.rows);
+    const released = releaseKept(data.recognized, data.days, data.period);
+    const shown = new Set(data.days.map((day) => day.day));
+    const labeled = applyRows(released.days, released.days, data.period, [], data.rows);
     setFile(null);
-    setData({ ...data, days: added.map((day) => current.get(day.day) ?? day) });
+    setPrinted({});
+    setData({ ...data, recognized: released.recognized, days: released.days.map((day, index) => (shown.has(day.day) ? day : labeled[index])) });
   }
 
   function updatePeriod(next: DateRange) {
@@ -137,6 +140,7 @@ export function DtrStudio() {
 
   const undertimeHours = absentDays(data.days, data.period) * ABSENT_HOURS;
   const recognized = useMemo(() => new Map(data.recognized.map((day) => [day.day, day])), [data.recognized]);
+  const unread = data.days.some((day) => !day.label && !day.absent && day.day >= data.period.startDay && day.day <= data.period.endDay && day.keep.some((field) => !day[field]));
   const imported = data.recognized.some((day) => day.label || day.keep.length || TIME_FIELDS.some((field) => day[field]));
 
   async function download() {
@@ -236,6 +240,9 @@ export function DtrStudio() {
         <div className="section">
           <h2>Oras araw-araw</h2>
           <p className="note">Dumarating ka sa pagitan ng 6:00 at 8:00 a.m., at bawat weekday ay may walong oras man lang. Sipag mo naman. Puwede mong i-edit ang kahit anong bukas na cell. Optional ang WFH at ipi-print ito sa tabi ng araw na 'yon sa dalawang kopya. Kapag minarkahang absent, mabubura ang oras at may walong oras na undertime (paalam, sweldo). Kapag nag-upload, naka-check na ito sa mga araw na may marka na.</p>
+          {unread ? (
+            <p className="note">May oras na hindi ko mabasa nang sigurado, kaya larawan mula sa upload mo ang nakalagay. Ganyan din ang lalabas sa PDF. Mag-type ng oras kung gusto mong palitan.</p>
+          ) : null}
           <div className="grid-wrap">
             <table className="times">
               <thead>
@@ -266,17 +273,22 @@ export function DtrStudio() {
                           <input aria-label={`Araw ${day.day} label`} value={day.label} disabled={outside} onChange={(event) => updateDay(day.day, "label", event.target.value)} />
                         </td>
                       ) : (
-                        TIME_FIELDS.map((field) => (
-                          <td key={field} data-label={TIME_LABELS[field]}>
-                            <input
-                              aria-label={`Araw ${day.day} ${TIME_LABELS[field]}`}
-                              value={day[field]}
-                              disabled={outside || day.absent || original?.keep.includes(field)}
-                              placeholder={day.absent ? "absent" : original?.keep.includes(field) ? "gaya ng naka-print" : ""}
-                              onChange={(event) => updateDay(day.day, field, event.target.value)}
-                            />
-                          </td>
-                        ))
+                        TIME_FIELDS.map((field) => {
+                          const picture = !day.absent && !day[field] && original?.keep.includes(field) ? printed[printedKey(day.day, field)] : undefined;
+                          return (
+                            <td key={field} data-label={TIME_LABELS[field]}>
+                              <input
+                                className={picture ? "printed-time" : undefined}
+                                style={picture ? { backgroundImage: `url("${picture}")` } : undefined}
+                                aria-label={`Araw ${day.day} ${TIME_LABELS[field]}${picture ? " (hindi nabasa, mananatili ang naka-print)" : ""}`}
+                                value={day[field]}
+                                disabled={outside || day.absent}
+                                placeholder={day.absent ? "absent" : ""}
+                                onChange={(event) => updateDay(day.day, field, event.target.value)}
+                              />
+                            </td>
+                          );
+                        })
                       )}
                       <td className="check-cell" data-label="Absent">
                         <input

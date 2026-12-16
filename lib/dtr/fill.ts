@@ -38,7 +38,7 @@ export function normalizeTime(raw: string): string {
   }
   const hour = Number(hourText);
   const minute = Number(minuteText);
-  if (hour > 12 || minute > 59) return "";
+  if (hour < 1 || hour > 12 || minute > 59) return "";
   const pad = hourText.length === 2;
   const hourLabel = pad && hour < 10 ? `0${hour}` : String(hour);
   return `${hourLabel}:${String(minute).padStart(2, "0")}`;
@@ -188,6 +188,24 @@ export function fillDays(recognized: DayRow[], period: Period, lastDay = printab
     days.push(next);
   }
   return days;
+}
+
+/**
+ * For when the upload is removed: there is no printed page left to show the
+ * times that could not be read, so those cells get generated times. Everything
+ * else keeps what it has, and the rows follow the new form.
+ */
+export function releaseKept(recognized: DayRow[], days: DayRow[], period: Period): { recognized: DayRow[]; days: DayRow[] } {
+  const released = recognized.map((day) => ({ ...day, keep: [] }));
+  const current = new Map(days.map((day) => [day.day, day]));
+  const filled = fillDays(released, period, blankFormDays(period)).map((day) => {
+    const previous = current.get(day.day);
+    if (!previous) return day;
+    const next = { ...previous, keep: [] };
+    if (!previous.absent) for (const field of previous.keep) next[field] ||= day[field];
+    return next;
+  });
+  return { recognized: released, days: filled };
 }
 
 function labelFor(rows: CustomRow[], day: number, period: Period) {
